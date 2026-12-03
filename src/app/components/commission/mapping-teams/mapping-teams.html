@@ -130,11 +130,11 @@
         <tbody>
           @if (isLoading()) {
             <tr>
-              <td class="empty-state" colspan="6">Loading mappings and teams...</td>
+              <td class="empty-state" [attr.colspan]="activeTab().columns.length">Loading mappings and teams...</td>
             </tr>
           } @else if (loadError()) {
             <tr>
-              <td class="empty-state" colspan="6">The mapping list is unavailable.</td>
+              <td class="empty-state" [attr.colspan]="activeTab().columns.length">The mapping list is unavailable.</td>
             </tr>
           } @else {
             @for (row of visibleRows(); track row.id) {
@@ -142,18 +142,53 @@
                 <td class="mapping-code">{{ row.code }}</td>
                 <td>{{ row.source }}</td>
                 <td>
-                  <select
-                    [attr.aria-label]="activeTab().columns[2] + ' for ' + row.code"
-                    [ngModel]="row.assignment"
-                    (ngModelChange)="updateAssignment(row.id, $event)"
-                  >
-                    <option *ngIf="selectedTab() === 'sap'" value="">Select Payroll Employee...</option>
-                    <option *ngFor="let option of row.assignmentOptions" [value]="option.label">
-                      {{ option.label }}
-                    </option>
-                  </select>
+                  @if (selectedTab() === 'sap') {
+                    <div class="mapping-search">
+                      <input
+                        class="mapping-search-input"
+                        type="text"
+                        [attr.aria-label]="activeTab().columns[2] + ' for ' + row.code"
+                        [ngModel]="row.assignment"
+                        (ngModelChange)="updateAssignment(row.id, $event)"
+                        (focus)="activePayrollSearch.set(row.id)"
+                        (blur)="activePayrollSearch.set('')"
+                        placeholder="Search Payroll Employee..."
+                        autocomplete="off"
+                      />
+                      @if (activePayrollSearch() === row.id) {
+                        <div class="mapping-search-results" role="listbox">
+                          @for (option of filteredPayrollEmployees(row); track option.id || option.label) {
+                            <button
+                              type="button"
+                              class="mapping-search-option"
+                              (mousedown)="$event.preventDefault()"
+                              (click)="selectPayrollEmployee(row.id, option)"
+                            >
+                              {{ option.label }}
+                            </button>
+                          } @empty {
+                            <span class="mapping-search-empty">No payroll employee found</span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <select
+                      [attr.aria-label]="activeTab().columns[2] + ' for ' + row.code"
+                      [ngModel]="row.assignment"
+                      (ngModelChange)="updateAssignment(row.id, $event)"
+                    >
+                      <option value="">Select {{ activeTab().columns[2] }}...</option>
+                      <option *ngFor="let option of row.assignmentOptions" [value]="option.label">
+                        {{ option.label }}
+                      </option>
+                    </select>
+                  }
                 </td>
-                <td>{{ row.context }}</td>
+                @if (selectedTab() === 'sap') {
+                  <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
+                }
+                <td>{{ selectedTab() === 'sap' ? row.branch : row.context }}</td>
                 <td>{{ row.effectiveFrom }}</td>
                 <td>
                   <span
@@ -167,7 +202,7 @@
               </tr>
             } @empty {
               <tr>
-                <td class="empty-state" colspan="6">No mappings are configured for this branch.</td>
+                <td class="empty-state" [attr.colspan]="activeTab().columns.length">No mappings are configured for this branch.</td>
               </tr>
             }
           }

@@ -36,12 +36,12 @@ interface CommissionTotals {
 }
 
 interface CommissionRegisterSummary {
-  postedTotal: number | null;
-  postedCount: number | null;
   approvedTotal: number | null;
   approvedCount: number | null;
   pendingTotal: number | null;
   pendingCount: number | null;
+  rejectedTotal: number | null;
+  rejectedCount: number | null;
   registerTotal: number | null;
 }
 
@@ -86,7 +86,9 @@ export class CommissionRegisterComponent implements OnInit {
   readonly isLoadingPayables = signal(true);
   readonly payableError = signal('');
 
-  readonly statuses = ['All Statuses', 'Posted', 'Approved', 'Pending'];
+  readonly statuses = ['All Statuses', 'Pending', 'Approve', 'Rejected'];
+  readonly statusOptions = ['Pending', 'Approve', 'Rejected'];
+  readonly openStatusMenuId = signal<string | null>(null);
 
   readonly filteredEmployees = computed(() => {
     const query = this.searchText().trim().toLowerCase();
@@ -120,23 +122,23 @@ export class CommissionRegisterComponent implements OnInit {
       this.summary()?.registerTotal ??
       this.employees().reduce((total, record) => total + this.employeeTotal(record), 0),
   );
-  readonly postedTotal = computed(
-    () => this.summary()?.postedTotal ?? this.totalForStatus('Posted'),
-  );
   readonly approvedTotal = computed(
-    () => this.summary()?.approvedTotal ?? this.totalForStatus('Approved'),
+    () => this.summary()?.approvedTotal ?? this.totalForStatus('Approve'),
   );
   readonly pendingTotal = computed(
     () => this.summary()?.pendingTotal ?? this.totalForStatus('Pending'),
   );
-  readonly postedCount = computed(
-    () => this.summary()?.postedCount ?? this.countForStatus('Posted'),
+  readonly rejectedTotal = computed(
+    () => this.summary()?.rejectedTotal ?? this.totalForStatus('Rejected'),
   );
   readonly approvedCount = computed(
-    () => this.summary()?.approvedCount ?? this.countForStatus('Approved'),
+    () => this.summary()?.approvedCount ?? this.countForStatus('Approve'),
   );
   readonly pendingCount = computed(
     () => this.summary()?.pendingCount ?? this.countForStatus('Pending'),
+  );
+  readonly rejectedCount = computed(
+    () => this.summary()?.rejectedCount ?? this.countForStatus('Rejected'),
   );
   readonly selectedEmployee = computed<CommissionEmployeeRecord | null>(
     () =>
@@ -158,6 +160,22 @@ export class CommissionRegisterComponent implements OnInit {
   setStatusFilter(value: string): void {
     this.statusFilter.set(value);
     this.refreshSelectedEmployee();
+  }
+
+  setEmployeeStatus(record: CommissionEmployeeRecord, status: string): void {
+    if (!this.statusOptions.includes(status)) {
+      return;
+    }
+    this.employees.update((records) =>
+      records.map((item) => item.id === record.id ? { ...item, status } : item),
+    );
+    this.openStatusMenuId.set(null);
+    this.notice.set(`${record.employee}'s commission status changed to ${status}.`);
+    this.refreshSelectedEmployee();
+  }
+
+  toggleStatusMenu(recordId: string): void {
+    this.openStatusMenuId.update((openId) => openId === recordId ? null : recordId);
   }
 
   setSelectedBranch(value: string): void {
@@ -325,12 +343,14 @@ export class CommissionRegisterComponent implements OnInit {
     const rawSummary = this.isRecord(response['summary']) ? response['summary'] : null;
     const summary = rawSummary
       ? {
-          postedTotal: this.valueAsNumberOrNull(rawSummary['posted_total']),
-          postedCount: this.valueAsNumberOrNull(rawSummary['posted_count']),
-          approvedTotal: this.valueAsNumberOrNull(rawSummary['approved_total']),
-          approvedCount: this.valueAsNumberOrNull(rawSummary['approved_count']),
+          approvedTotal: this.valueAsNumberOrNull(rawSummary['approved_total']) ??
+            this.valueAsNumberOrNull(rawSummary['approve_total']),
+          approvedCount: this.valueAsNumberOrNull(rawSummary['approved_count']) ??
+            this.valueAsNumberOrNull(rawSummary['approve_count']),
           pendingTotal: this.valueAsNumberOrNull(rawSummary['pending_total']),
           pendingCount: this.valueAsNumberOrNull(rawSummary['pending_count']),
+          rejectedTotal: this.valueAsNumberOrNull(rawSummary['rejected_total']),
+          rejectedCount: this.valueAsNumberOrNull(rawSummary['rejected_count']),
           registerTotal: this.valueAsNumberOrNull(rawSummary['register_total']),
         }
       : null;
@@ -352,7 +372,7 @@ export class CommissionRegisterComponent implements OnInit {
     const total = this.valueAsNumberOrNull(item['total']);
     const id = this.valueAsString(item['employee_id']);
     const employee = this.valueAsString(item['employee_name']);
-    const status = this.valueAsString(item['status']);
+    const status = this.normalizeStatus(this.valueAsString(item['status']));
     if (
       !id ||
       !employee ||
@@ -488,6 +508,17 @@ export class CommissionRegisterComponent implements OnInit {
       return value.split(',').map((item) => item.trim()).filter(Boolean);
     }
     return [];
+  }
+
+  private normalizeStatus(value: string): string {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'approve' || normalized === 'approved') {
+      return 'Approve';
+    }
+    if (normalized === 'reject' || normalized === 'rejected') {
+      return 'Rejected';
+    }
+    return 'Pending';
   }
 
   private valueAsNumberOrNull(value: unknown): number | null {

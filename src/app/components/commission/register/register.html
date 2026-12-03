@@ -38,15 +38,15 @@
     </article>
     <article class="summary-card">
       <div class="summary-card__top">
-        <span>Posted to Payroll</span>
-        <ui5-icon name="accept" aria-hidden="true"></ui5-icon>
+        <span>Rejected</span>
+        <ui5-icon name="decline" aria-hidden="true"></ui5-icon>
       </div>
-      <strong>PKR {{ formatPkr(postedTotal()) }}</strong>
-      <small>{{ postedCount() }} employees posted</small>
+      <strong>PKR {{ formatPkr(rejectedTotal()) }}</strong>
+      <small>{{ rejectedCount() }} employees rejected</small>
     </article>
     <article class="summary-card">
       <div class="summary-card__top">
-        <span>Approved</span>
+        <span>Approve</span>
         <ui5-icon name="validate" aria-hidden="true"></ui5-icon>
       </div>
       <strong>PKR {{ formatPkr(approvedTotal()) }}</strong>
@@ -140,9 +140,15 @@
                   <td class="numeric-cell">{{ formatPkr(record.assembly) }}</td>
                   <td class="numeric-cell total-cell">{{ formatPkr(employeeTotal(record)) }}</td>
                   <td>
-                    <span class="status-badge" [ngClass]="'status-badge--' + record.status.toLowerCase()">
-                      {{ record.status }}
-                    </span>
+                    <select
+                      class="status-select"
+                      [ngClass]="'status-select--' + record.status.toLowerCase()"
+                      [attr.aria-label]="'Status for ' + record.employee"
+                      [ngModel]="record.status"
+                      (ngModelChange)="setEmployeeStatus(record, $event)"
+                    >
+                      <option *ngFor="let status of statusOptions" [value]="status">{{ status }}</option>
+                    </select>
                   </td>
                   <td class="drilldown-cell"><span aria-hidden="true">›</span></td>
                 </tr>

@@ -404,27 +404,34 @@
   font-weight: 400;
 }
 
-.status-badge {
-  display: inline-flex;
-  min-height: 22px;
-  align-items: center;
-  padding: 3px 9px;
+.status-select {
+  min-width: 112px;
+  height: 32px;
+  border: 1px solid #d7deea;
   border-radius: 999px;
-  color: #14583e;
-  background: #d3f2e3;
-  font-size: 11px;
-  line-height: 1;
-  white-space: nowrap;
+  background-color: #ffffff;
+  color: #354052;
+  padding: 0 28px 0 10px;
+  font-size: 12px;
+  cursor: pointer;
 }
 
-.status-badge--approved {
-  color: #294d80;
-  background: #e0e9fb;
-}
-
-.status-badge--pending {
+.status-select--pending {
+  border-color: #efd38a;
+  background-color: #fff4d6;
   color: #805008;
-  background: #ffebc8;
+}
+
+.status-select--approve {
+  border-color: #79c6a3;
+  background-color: #dff5ea;
+  color: #14583e;
+}
+
+.status-select--rejected {
+  border-color: #eda9a9;
+  background-color: #fde4e4;
+  color: #a33a3a;
 }
 
 .empty-state {

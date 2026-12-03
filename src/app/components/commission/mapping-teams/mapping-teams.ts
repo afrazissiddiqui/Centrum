@@ -10,7 +10,7 @@ interface MappingTab {
   id: MappingTabKey;
   title: string;
   description: string;
-  columns: [string, string, string, string, string, string];
+  columns: string[];
 }
 
 interface MappingRow {
@@ -22,6 +22,7 @@ interface MappingRow {
   assignmentValue: string;
   employeeId: string | null;
   assignmentOptions: MappingEmployeeOption[];
+  totalSales?: number | null;
   branch: string;
   context: string;
   contextLabel: string;
@@ -38,6 +39,7 @@ interface MappingEmployeeOption {
   id: string;
   code: string;
   label: string;
+  branch?: string;
 }
 
 const COMMISSION_MAPPING_LIST_URL = publicApiUrl('commission-mapping-list');
@@ -61,7 +63,7 @@ export class MappingTeamsComponent implements OnInit {
       id: 'sap',
       title: 'SAP Employee Mapping',
       description: 'Explicitly link SAP Business One Sales Employees (OSLP) to Payroll Employee IDs before calculation.',
-      columns: ['SAP SlpCode', 'SAP Sales Employee', 'Payroll Employee', 'Branch', 'Effective From', 'Status'],
+      columns: ['SAP SlpCode', 'SAP Sales Employee', 'Payroll Employee', 'Total Sales', 'Branch', 'Effective From', 'Status'],
     },
     {
       id: 'executive',
@@ -94,6 +96,7 @@ export class MappingTeamsComponent implements OnInit {
   readonly validationWarnings = signal<string[]>([]);
   readonly validationResult = signal<'valid' | 'invalid' | null>(null);
   readonly loadError = signal('');
+  readonly activePayrollSearch = signal('');
   readonly branches = signal<string[]>([]);
   readonly rowsByTab = signal<Record<MappingTabKey, MappingRow[]>>({
     sap: [],
@@ -147,11 +150,13 @@ export class MappingTeamsComponent implements OnInit {
 
   selectTab(tab: MappingTabKey): void {
     this.selectedTab.set(tab);
+    this.activePayrollSearch.set('');
     this.notice.set('');
   }
 
   updateAssignment(rowId: string, assignment: string): void {
     this.clearValidationResult();
+    this.activePayrollSearch.set(rowId);
     const tab = this.selectedTab();
     this.rowsByTab.update((rowsByTab) => ({
       ...rowsByTab,
@@ -159,6 +164,29 @@ export class MappingTeamsComponent implements OnInit {
         row.id === rowId ? this.updateRowAssignment(row, assignment) : row,
       ),
     }));
+    const updatedRow = this.rowsByTab()[tab].find((row) => row.id === rowId);
+    if (updatedRow?.branch) {
+      this.branches.update((branches) =>
+        [...new Set([...branches, updatedRow.branch])].sort((a, b) => a.localeCompare(b)),
+      );
+    }
+  }
+
+  selectPayrollEmployee(rowId: string, option: MappingEmployeeOption): void {
+    this.updateAssignment(rowId, option.label);
+    this.activePayrollSearch.set('');
+  }
+
+  filteredPayrollEmployees(row: MappingRow): MappingEmployeeOption[] {
+    const query = row.assignment.trim().toLowerCase();
+    if (!query) {
+      return row.assignmentOptions.slice(0, 8);
+    }
+    return row.assignmentOptions
+      .filter((option) =>
+        `${option.label} ${option.code} ${option.id}`.toLowerCase().includes(query),
+      )
+      .slice(0, 8);
   }
 
   saveMappings(): void {
@@ -272,6 +300,7 @@ export class MappingTeamsComponent implements OnInit {
       row.code,
       row.source,
       row.assignment || 'Unmapped',
+      ...(this.selectedTab() === 'sap' ? [this.formatTotalSales(row.totalSales)] : []),
       row.context,
       row.effectiveFrom,
       row.status,
@@ -310,7 +339,10 @@ export class MappingTeamsComponent implements OnInit {
         const name = this.valueAsString(employee['name']);
         const label = [code, name].filter(Boolean).join(' · ');
         const id = this.valueAsString(employee['id']);
-        const option = { id, code, label };
+        const branch =
+          this.valueAsString(employee['branch_name']) ||
+          this.valueAsString(employee['branch']);
+        const option = { id, code, label, ...(branch ? { branch } : {}) };
         if (id && label) {
           employeeById.set(id, option);
         }
@@ -341,14 +373,14 @@ export class MappingTeamsComponent implements OnInit {
         return null;
       }
 
-      const branch = this.valueAsString(item['branch']);
-      if (branch) {
-        branches.add(branch);
-      }
       const assignmentValue = this.valueAsString(item['assignment_value']);
       const employeeId = this.valueAsString(item['employee_id']);
       const assignedEmployee =
         employeeById.get(employeeId) || employeeByReference.get(assignmentValue);
+      const branch = assignedEmployee?.branch || this.valueAsString(item['branch']);
+      if (branch) {
+        branches.add(branch);
+      }
       const assignment = assignedEmployee?.label || assignmentValue;
       const assignmentOptions =
         assignment && !payrollEmployees.some((employee) => employee.label === assignment)
@@ -356,6 +388,7 @@ export class MappingTeamsComponent implements OnInit {
               id: employeeId,
               code: assignmentValue,
               label: assignment,
+              branch,
             }]
           : payrollEmployees;
 
@@ -370,6 +403,7 @@ export class MappingTeamsComponent implements OnInit {
         assignmentValue,
         employeeId: employeeId || null,
         assignmentOptions,
+        totalSales: this.mapTotalSales(item),
         branch,
         context: this.valueAsString(item['context_label']) || branch,
         contextLabel: this.valueAsString(item['context_label']),
@@ -421,6 +455,41 @@ export class MappingTeamsComponent implements OnInit {
     }).format(new Date(`${value}T00:00:00Z`));
   }
 
+  private mapTotalSales(item: Record<string, unknown>): number | null {
+    const directKeys = [
+      'total_sales',
+      'totalSales',
+      'sales_total',
+      'sales_amount',
+      'salesAmount',
+      'sales',
+    ];
+    for (const key of directKeys) {
+      if (item[key] !== null && item[key] !== undefined && item[key] !== '') {
+        return this.valueAsNumberOrNull(item[key]);
+      }
+    }
+    if (this.isRecord(item['meta'])) {
+      for (const key of directKeys) {
+        const meta = item['meta'];
+        if (meta[key] !== null && meta[key] !== undefined && meta[key] !== '') {
+          return this.valueAsNumberOrNull(meta[key]);
+        }
+      }
+    }
+    return null;
+  }
+
+  formatTotalSales(value: number | null | undefined): string {
+    if (value === null || value === undefined) {
+      return '–';
+    }
+    return `PKR ${new Intl.NumberFormat('en-PK', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value)}`;
+  }
+
   private valueAsString(value: unknown): string {
     return value === null || value === undefined ? '' : String(value);
   }
@@ -431,12 +500,14 @@ export class MappingTeamsComponent implements OnInit {
 
   private updateRowAssignment(row: MappingRow, assignment: string): MappingRow {
     const employee = row.assignmentOptions.find((option) => option.label === assignment);
+    const isMatchedEmployee = Boolean(employee);
     return {
       ...row,
       assignment,
-      assignmentValue: employee?.code ?? assignment,
+      assignmentValue: employee?.code ?? '',
       employeeId: employee?.id || null,
-      status: assignment ? 'Mapped' : 'Unmapped',
+      branch: employee?.branch || row.branch,
+      status: isMatchedEmployee ? 'Mapped' : 'Unmapped',
     };
   }
 

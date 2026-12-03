@@ -36,6 +36,7 @@ describe('MappingTeamsComponent', () => {
           sap_slp_code: 14,
           employee_id: 1004,
           assignment_value: 'Ali Raza',
+          total_sales: 125000,
           branch: 'DHA',
           context_label: null,
           effective_from: '2026-11-01',
@@ -58,9 +59,10 @@ describe('MappingTeamsComponent', () => {
         assignment: 'EMP-1004 · Ali Raza',
         assignmentValue: 'Ali Raza',
         employeeId: '1004',
+        totalSales: 125000,
         assignmentOptions: [
-          { id: '1004', code: 'EMP-1004', label: 'EMP-1004 · Ali Raza' },
-          { id: '1011', code: 'EMP-1011', label: 'EMP-1011 · Ahmed Khan' },
+          { id: '1004', code: 'EMP-1004', label: 'EMP-1004 · Ali Raza', branch: 'DHA' },
+          { id: '1011', code: 'EMP-1011', label: 'EMP-1011 · Ahmed Khan', branch: 'DHA' },
         ],
         branch: 'DHA',
         context: 'DHA',
@@ -109,7 +111,7 @@ describe('MappingTeamsComponent', () => {
         assignmentValue: '',
         employeeId: null,
         assignmentOptions: [
-          { id: '1017', code: 'EMP-1017', label: 'EMP-1017 · Sana Iqbal' },
+          { id: '1017', code: 'EMP-1017', label: 'EMP-1017 · Sana Iqbal', branch: 'Lahore' },
         ],
         branch: 'DHA',
         context: 'DHA',
@@ -127,6 +129,8 @@ describe('MappingTeamsComponent', () => {
     component.updateAssignment('slp-14', 'EMP-1017 · Sana Iqbal');
 
     expect(component.rowsByTab().sap[0].status).toBe('Mapped');
+    expect(component.rowsByTab().sap[0].branch).toBe('Lahore');
+    expect(component.branches()).toContain('Lahore');
     expect(component.mappedSalespeople()).toBe(1);
   });
 

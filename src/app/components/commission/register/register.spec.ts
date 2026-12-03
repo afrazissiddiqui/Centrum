@@ -128,6 +128,11 @@ describe('CommissionRegisterComponent', () => {
     ]);
     expect(component.payableRecords()[0].batchIds).toEqual(['4', '5']);
 
+    expect(component.statuses).toEqual(['All Statuses', 'Pending', 'Approve', 'Rejected']);
+    expect(component.employees()[0].status).toBe('Approve');
+    component.setEmployeeStatus(component.employees()[1], 'Rejected');
+    expect(component.employees()[1].status).toBe('Rejected');
+
     component.setStatusFilter('Pending');
     const nextDetailRequest = httpMock.expectOne(
       publicApiUrl('commission-register-detail/9?period=2026-11'),
