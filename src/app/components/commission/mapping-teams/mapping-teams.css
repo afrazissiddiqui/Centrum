@@ -239,8 +239,28 @@
 
 .mapping-actions {
   display: flex;
+  align-items: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.mapping-date-field {
+  display: grid;
+  gap: 4px;
+  color: #5b6b80;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mapping-date-field input {
+  min-width: 142px;
+  height: 38px;
+  padding: 0 9px;
+  color: #26384e;
+  background: #fff;
+  border: 1px solid #cbd2dc;
+  border-radius: 6px;
+  font: inherit;
 }
 
 .mapping-context p {
@@ -286,6 +306,11 @@
 
 .mapping-table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+.mapping-table tbody tr.mapping-row--last td {
+  position: relative;
+  z-index: 1;
 }
 
 .mapping-code {
@@ -356,6 +381,11 @@
   border: 1px solid #cbd2dc;
   border-radius: 6px;
   box-shadow: 0 8px 20px rgba(23, 43, 69, 0.16);
+}
+
+.mapping-row--last .mapping-search-results {
+  top: auto;
+  bottom: 38px;
 }
 
 .mapping-search-option {

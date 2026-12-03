@@ -99,6 +99,26 @@
     <div class="mapping-context">
       <p>{{ activeTab().description }}</p>
       <div class="mapping-actions">
+        @if (selectedTab() === 'sap' || selectedTab() === 'executive') {
+          <label class="mapping-date-field">
+            <span>From Date</span>
+            <input
+              type="date"
+              [ngModel]="activeFromDate()"
+              [max]="activeToDate() || null"
+              (ngModelChange)="setActiveFromDate($event)"
+            />
+          </label>
+          <label class="mapping-date-field">
+            <span>To Date</span>
+            <input
+              type="date"
+              [ngModel]="activeToDate()"
+              [min]="activeFromDate() || null"
+              (ngModelChange)="setActiveToDate($event)"
+            />
+          </label>
+        }
         <button
           type="button"
           class="button button--secondary"
@@ -138,9 +158,43 @@
             </tr>
           } @else {
             @for (row of visibleRows(); track row.id) {
-              <tr>
-                <td class="mapping-code">{{ row.code }}</td>
-                <td>{{ row.source }}</td>
+              <tr [class.mapping-row--last]="$last">
+                <td class="mapping-code">{{ selectedTab() === 'executive' ? row.branch : row.code }}</td>
+                @if (selectedTab() === 'executive') {
+                  <td>
+                    <div class="mapping-search">
+                      <input
+                        class="mapping-search-input"
+                        type="text"
+                        [attr.aria-label]="'Executive Pool for ' + row.code"
+                        [ngModel]="row.assignment"
+                        (ngModelChange)="updateAssignment(row.id, $event)"
+                        (focus)="activePayrollSearch.set(row.id)"
+                        (blur)="activePayrollSearch.set('')"
+                        placeholder="Search Executive Pool..."
+                        autocomplete="off"
+                      />
+                      @if (activePayrollSearch() === row.id) {
+                        <div class="mapping-search-results" role="listbox">
+                          @for (option of filteredPayrollEmployees(row); track option.id || option.label) {
+                            <button
+                              type="button"
+                              class="mapping-search-option"
+                              (mousedown)="$event.preventDefault()"
+                              (click)="selectPayrollEmployee(row.id, option)"
+                            >
+                              {{ option.label }}
+                            </button>
+                          } @empty {
+                            <span class="mapping-search-empty">No payroll employee found</span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </td>
+                } @else {
+                  <td>{{ row.source }}</td>
+                }
                 <td>
                   @if (selectedTab() === 'sap') {
                     <div class="mapping-search">
@@ -187,9 +241,16 @@
                 </td>
                 @if (selectedTab() === 'sap') {
                   <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
+                } @else if (selectedTab() === 'executive') {
+                  <td class="numeric-cell"></td>
                 }
-                <td>{{ selectedTab() === 'sap' ? row.branch : row.context }}</td>
+                @if (selectedTab() !== 'executive') {
+                  <td>{{ selectedTab() === 'sap' ? row.branch : row.context }}</td>
+                }
                 <td>{{ row.effectiveFrom }}</td>
+                @if (selectedTab() === 'sap' || selectedTab() === 'executive') {
+                  <td>{{ row.effectiveTo ?? '' }}</td>
+                }
                 <td>
                   <span
                     class="status-badge"

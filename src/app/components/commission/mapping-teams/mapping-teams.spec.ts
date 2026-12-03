@@ -4,6 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { publicApiUrl } from '../../../config/api.config';
 import { MappingTeamsComponent } from './mapping-teams';
 
+const mappingListUrl = (fromDate = '2026-11-01', toDate = '2026-12-03') =>
+  publicApiUrl(
+    `commission-mapping-list?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+  );
+
 describe('MappingTeamsComponent', () => {
   let httpMock: HttpTestingController;
 
@@ -23,7 +28,7 @@ describe('MappingTeamsComponent', () => {
 
     fixture.detectChanges();
 
-    const request = httpMock.expectOne(publicApiUrl('commission-mapping-list'));
+    const request = httpMock.expectOne(mappingListUrl());
     expect(request.request.method).toBe('GET');
     request.flush({
       status: true,
@@ -39,6 +44,18 @@ describe('MappingTeamsComponent', () => {
           total_sales: 125000,
           branch: 'DHA',
           context_label: null,
+          effective_from: '2026-11-01',
+          status: 'Mapped',
+        },
+        {
+          id: 3,
+          tab_type: 'executive',
+          code: 'DHA',
+          source_label: 'DHA Executive Pool',
+          employee_id: 1004,
+          assignment_value: 'Ali Raza',
+          branch: 'DHA',
+          context_label: 'DHA',
           effective_from: '2026-11-01',
           status: 'Mapped',
         },
@@ -76,10 +93,46 @@ describe('MappingTeamsComponent', () => {
         meta: null,
       },
     ]);
+    expect(component.rowsByTab().executive[0].assignmentOptions).toEqual(component.payrollEmployees());
+    component.updateExecutivePool(component.rowsByTab().executive[0].id, 'EMP-1011 · Ahmed Khan');
+    expect(component.rowsByTab().executive[0].source).toBe('EMP-1011 · Ahmed Khan');
+    expect(component.rowsByTab().executive[0].status).toBe('Mapped');
     expect(component.branches()).toEqual(['DHA']);
     expect(component.mappingTotals()).toEqual({ total: 1, mapped: 1, unmapped: 0 });
     expect(component.isLoading()).toBe(false);
     expect(component.loadError()).toBe('');
+  });
+
+  it('creates editable executive pool rows for branches without saved executive mappings', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+    httpMock.expectOne(mappingListUrl()).flush({
+      status: true,
+      data: [
+        {
+          id: 2,
+          tab_type: 'sap',
+          code: 'SLP-14',
+          source_label: 'Salesperson',
+          sap_slp_code: 14,
+          employee_id: 1004,
+          assignment_value: 'Ali Raza',
+          branch: 'DHA',
+          effective_from: '2026-11-01',
+          status: 'Mapped',
+        },
+      ],
+      employees: [
+        { id: 1004, code: 'EMP-1004', name: 'Ali Raza', branch_name: 'DHA' },
+        { id: 1011, code: 'EMP-1011', name: 'Ahmed Khan', branch_name: 'DHA' },
+      ],
+    });
+
+    expect(component.rowsByTab().executive.length).toBe(1);
+    expect(component.rowsByTab().executive[0].code).toBe('DHA');
+    expect(component.rowsByTab().executive[0].assignmentOptions).toEqual(component.payrollEmployees());
   });
 
   it('reports a failed mapping list request instead of showing an empty list as successful', () => {
@@ -87,7 +140,7 @@ describe('MappingTeamsComponent', () => {
     const component = fixture.componentInstance;
 
     fixture.detectChanges();
-    httpMock.expectOne(publicApiUrl('commission-mapping-list')).flush('Unavailable', {
+    httpMock.expectOne(mappingListUrl()).flush('Unavailable', {
       status: 500,
       statusText: 'Server Error',
     });
@@ -134,11 +187,109 @@ describe('MappingTeamsComponent', () => {
     expect(component.mappedSalespeople()).toBe(1);
   });
 
+  it('updates the Branch column when an executive pool employee is selected', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    component.payrollEmployees.set([
+      { id: '1017', code: 'EMP-1017', label: 'EMP-1017 · Sana Iqbal', branch: 'Lahore' },
+    ]);
+    component.rowsByTab.update((rowsByTab) => ({
+      ...rowsByTab,
+      executive: [{
+        id: 'executive-DHA',
+        tabType: 'executive',
+        code: 'DHA',
+        source: '',
+        assignment: '',
+        assignmentValue: '',
+        employeeId: null,
+        assignmentOptions: component.payrollEmployees(),
+        branch: 'DHA',
+        context: 'DHA',
+        contextLabel: 'DHA',
+        effectiveFrom: '',
+        effectiveFromValue: '',
+        status: 'Unmapped',
+        sapSlpCode: null,
+        sapDocEntry: null,
+        splitPercentage: 100,
+        meta: null,
+      }],
+    }));
+
+    component.selectTab('executive');
+    component.updateAssignment('executive-DHA', 'EMP-1017 · Sana Iqbal');
+
+    expect(component.rowsByTab().executive[0].branch).toBe('Lahore');
+    expect(component.rowsByTab().executive[0].context).toBe('Lahore');
+    expect(component.rowsByTab().executive[0].contextLabel).toBe('Lahore');
+    expect(component.rowsByTab().executive.length).toBe(2);
+    expect(component.rowsByTab().executive[1].assignment).toBe('');
+    expect(component.rowsByTab().executive[1].branch).toBe('');
+
+    component.setExecutiveFromDate('2026-12-01');
+    component.setExecutiveToDate('2027-01-01');
+    expect(component.rowsByTab().executive[0].effectiveFromValue).toBe('2026-12-01');
+    expect(component.rowsByTab().executive[0].effectiveToValue).toBe('2027-01-01');
+    expect(component.rowsByTab().executive[1].effectiveFromValue).toBe('2026-12-01');
+
+  });
+
+  it('loads SAP mappings with the selected date range', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    httpMock.expectOne(mappingListUrl()).flush({
+      status: true,
+      data: [{
+        id: 2,
+        tab_type: 'sap',
+        code: 'SLP-14',
+        source_label: 'Salesperson',
+        sap_slp_code: 14,
+        branch: 'DHA',
+      }],
+      employees: [],
+    });
+
+    component.setActiveFromDate('2026-11-05');
+    httpMock.expectOne(mappingListUrl('2026-11-05')).flush({
+      status: true,
+      data: [{
+        id: 2,
+        tab_type: 'sap',
+        code: 'SLP-14',
+        source_label: 'Salesperson',
+        sap_slp_code: 14,
+        branch: 'DHA',
+      }],
+      employees: [],
+    });
+    expect(component.rowsByTab().sap[0].effectiveFromValue).toBe('2026-11-05');
+    expect(component.rowsByTab().sap[0].effectiveToValue).toBe('2026-12-03');
+
+    component.setActiveToDate('2026-12-10');
+    httpMock.expectOne(mappingListUrl('2026-11-05', '2026-12-10')).flush({
+      status: true,
+      data: [{
+        id: 2,
+        tab_type: 'sap',
+        code: 'SLP-14',
+        source_label: 'Salesperson',
+        sap_slp_code: 14,
+        branch: 'DHA',
+      }],
+      employees: [],
+    });
+    expect(component.rowsByTab().sap[0].effectiveToValue).toBe('2026-12-10');
+  });
+
   it('posts mapping edits with the selected payroll employee id', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
-    httpMock.expectOne(publicApiUrl('commission-mapping-list')).flush({
+    httpMock.expectOne(mappingListUrl()).flush({
       status: true,
       data: [{
         id: 2,
@@ -187,7 +338,7 @@ describe('MappingTeamsComponent', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
-    httpMock.expectOne(publicApiUrl('commission-mapping-list')).flush({
+    httpMock.expectOne(mappingListUrl()).flush({
       status: true,
       data: [],
       employees: [],
@@ -214,7 +365,7 @@ describe('MappingTeamsComponent', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
-    httpMock.expectOne(publicApiUrl('commission-mapping-list')).flush({
+    httpMock.expectOne(mappingListUrl()).flush({
       status: true,
       data: [],
       employees: [],
@@ -230,7 +381,7 @@ describe('MappingTeamsComponent', () => {
     expect(component.isFetchingSap()).toBe(true);
     syncRequest.flush({ status: true });
 
-    const refreshRequest = httpMock.expectOne(publicApiUrl('commission-mapping-list'));
+    const refreshRequest = httpMock.expectOne(mappingListUrl());
     expect(refreshRequest.request.method).toBe('GET');
     refreshRequest.flush({
       status: true,

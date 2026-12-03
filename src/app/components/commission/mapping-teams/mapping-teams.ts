@@ -28,6 +28,8 @@ interface MappingRow {
   contextLabel: string;
   effectiveFrom: string;
   effectiveFromValue: string;
+  effectiveTo?: string;
+  effectiveToValue?: string;
   status: string;
   sapSlpCode: number | null;
   sapDocEntry: number | null;
@@ -42,7 +44,6 @@ interface MappingEmployeeOption {
   branch?: string;
 }
 
-const COMMISSION_MAPPING_LIST_URL = publicApiUrl('commission-mapping-list');
 const COMMISSION_MAPPING_SAVE_URL = publicApiUrl('commission-mapping-save');
 const COMMISSION_MAPPING_VALIDATE_URL = publicApiUrl('commission-mapping-validate');
 const COMMISSION_MAPPING_SYNC_SAP_URL = publicApiUrl('commission-mapping-sync-sap');
@@ -57,19 +58,20 @@ const COMMISSION_MAPPING_SYNC_SAP_URL = publicApiUrl('commission-mapping-sync-sa
 })
 export class MappingTeamsComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private newExecutiveRowCounter = 0;
 
   readonly tabs: MappingTab[] = [
     {
       id: 'sap',
       title: 'SAP Employee Mapping',
       description: 'Explicitly link SAP Business One Sales Employees (OSLP) to Payroll Employee IDs before calculation.',
-      columns: ['SAP SlpCode', 'SAP Sales Employee', 'Payroll Employee', 'Total Sales', 'Branch', 'Effective From', 'Status'],
+      columns: ['SAP SlpCode', 'SAP Sales Employee', 'Payroll Employee', 'Total Sales', 'Branch', 'From Date', 'To Date', 'Status'],
     },
     {
       id: 'executive',
       title: 'Branch-Executive',
       description: 'Assign an executive pool to each branch and keep branch commission splits aligned.',
-      columns: ['Branch', 'Executive Pool', 'Assigned Executive', 'Pool Split', 'Effective From', 'Status'],
+      columns: ['Branch', 'Executive Pool', 'Assigned Executive', 'Total Sales', 'From Date', 'To Date', 'Status'],
     },
     {
       id: 'production',
@@ -97,6 +99,11 @@ export class MappingTeamsComponent implements OnInit {
   readonly validationResult = signal<'valid' | 'invalid' | null>(null);
   readonly loadError = signal('');
   readonly activePayrollSearch = signal('');
+  readonly payrollEmployees = signal<MappingEmployeeOption[]>([]);
+  readonly sapFromDate = signal('2026-11-01');
+  readonly sapToDate = signal('2026-12-03');
+  readonly executiveFromDate = signal('');
+  readonly executiveToDate = signal('');
   readonly branches = signal<string[]>([]);
   readonly rowsByTab = signal<Record<MappingTabKey, MappingRow[]>>({
     sap: [],
@@ -108,10 +115,21 @@ export class MappingTeamsComponent implements OnInit {
   readonly activeTab = computed(
     () => this.tabs.find((tab) => tab.id === this.selectedTab()) ?? this.tabs[0],
   );
+  readonly activeFromDate = computed(() =>
+    this.selectedTab() === 'sap' ? this.sapFromDate() : this.executiveFromDate(),
+  );
+  readonly activeToDate = computed(() =>
+    this.selectedTab() === 'sap' ? this.sapToDate() : this.executiveToDate(),
+  );
   readonly visibleRows = computed(() => {
     const branch = this.selectedBranch();
     return this.rowsByTab()[this.selectedTab()].filter(
-      (row) => branch === 'All Branches' || row.branch === branch,
+      (row) =>
+        branch === 'All Branches' ||
+        row.branch === branch ||
+        (this.selectedTab() === 'executive' &&
+          row.id.startsWith('executive-new-') &&
+          !row.assignment),
     );
   });
   readonly mappingTotals = computed(() => {
@@ -127,13 +145,37 @@ export class MappingTeamsComponent implements OnInit {
 
   private loadMappings(onComplete?: (loaded: boolean) => void): void {
     this.isLoading.set(true);
-    this.http.get<unknown>(COMMISSION_MAPPING_LIST_URL).subscribe({
+    const params = new URLSearchParams({
+      from_date: this.sapFromDate(),
+      to_date: this.sapToDate(),
+    });
+    const url = publicApiUrl(`commission-mapping-list?${params.toString()}`);
+    this.http.get<unknown>(url).subscribe({
       next: (response) => {
         const mapped = this.mapMappingListResponse(response);
         if (mapped === null) {
           this.loadError.set('Mappings could not be loaded. The API response was invalid.');
         } else {
-          this.rowsByTab.set(mapped.rowsByTab);
+          this.rowsByTab.set({
+            ...mapped.rowsByTab,
+            sap: mapped.rowsByTab.sap.map((row) => ({
+              ...row,
+              effectiveFromValue: this.sapFromDate(),
+              effectiveFrom: this.formatEffectiveDate(this.sapFromDate()),
+              effectiveToValue: this.sapToDate() || undefined,
+              effectiveTo: this.sapToDate()
+                ? this.formatEffectiveDate(this.sapToDate())
+                : '',
+            })),
+          });
+          this.payrollEmployees.set(mapped.payrollEmployees);
+          const executiveRows = mapped.rowsByTab.executive;
+          this.executiveFromDate.set(
+            executiveRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '',
+          );
+          this.executiveToDate.set(
+            executiveRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '',
+          );
           this.branches.set(mapped.branches);
           this.loadError.set('');
         }
@@ -158,13 +200,25 @@ export class MappingTeamsComponent implements OnInit {
     this.clearValidationResult();
     this.activePayrollSearch.set(rowId);
     const tab = this.selectedTab();
+    const currentRows = this.rowsByTab()[tab];
+    const rowIndex = currentRows.findIndex((row) => row.id === rowId);
+    const visibleRows = this.visibleRows();
+    const isLastVisibleRow = visibleRows[visibleRows.length - 1]?.id === rowId;
+    const updatedRows = currentRows.map((row) =>
+      row.id === rowId ? this.updateRowAssignment(row, assignment) : row,
+    );
+    const updatedRow = updatedRows.find((row) => row.id === rowId);
+    if (
+      tab === 'executive' &&
+      (rowIndex === currentRows.length - 1 || isLastVisibleRow) &&
+      updatedRow?.assignmentOptions.some((option) => option.label === assignment)
+    ) {
+      updatedRows.push(this.createEmptyExecutiveRow());
+    }
     this.rowsByTab.update((rowsByTab) => ({
       ...rowsByTab,
-      [tab]: rowsByTab[tab].map((row) =>
-        row.id === rowId ? this.updateRowAssignment(row, assignment) : row,
-      ),
+      [tab]: updatedRows,
     }));
-    const updatedRow = this.rowsByTab()[tab].find((row) => row.id === rowId);
     if (updatedRow?.branch) {
       this.branches.update((branches) =>
         [...new Set([...branches, updatedRow.branch])].sort((a, b) => a.localeCompare(b)),
@@ -172,9 +226,51 @@ export class MappingTeamsComponent implements OnInit {
     }
   }
 
+  updateExecutivePool(rowId: string, pool: string): void {
+    this.clearValidationResult();
+    const employee = this.payrollEmployees().find((option) => option.label === pool);
+    this.rowsByTab.update((rowsByTab) => ({
+      ...rowsByTab,
+      executive: rowsByTab.executive.map((row) =>
+        row.id === rowId
+          ? {
+              ...row,
+              source: pool,
+              assignment: pool,
+              assignmentValue: employee?.code ?? '',
+              employeeId: employee?.id || null,
+              status: pool ? 'Mapped' : 'Unmapped',
+            }
+          : row,
+      ),
+    }));
+  }
+
   selectPayrollEmployee(rowId: string, option: MappingEmployeeOption): void {
     this.updateAssignment(rowId, option.label);
     this.activePayrollSearch.set('');
+  }
+
+  setExecutiveFromDate(value: string): void {
+    const toDate = this.executiveToDate();
+    this.updateDateRange('executive', value, toDate && value > toDate ? '' : toDate);
+  }
+
+  setExecutiveToDate(value: string): void {
+    const fromDate = this.executiveFromDate();
+    this.updateDateRange('executive', fromDate && value < fromDate ? '' : fromDate, value);
+  }
+
+  setActiveFromDate(value: string): void {
+    const tab = this.selectedTab() === 'sap' ? 'sap' : 'executive';
+    const toDate = tab === 'sap' ? this.sapToDate() : this.executiveToDate();
+    this.updateDateRange(tab, value, toDate && value > toDate ? '' : toDate);
+  }
+
+  setActiveToDate(value: string): void {
+    const tab = this.selectedTab() === 'sap' ? 'sap' : 'executive';
+    const fromDate = tab === 'sap' ? this.sapFromDate() : this.executiveFromDate();
+    this.updateDateRange(tab, fromDate && value < fromDate ? '' : fromDate, value);
   }
 
   filteredPayrollEmployees(row: MappingRow): MappingEmployeeOption[] {
@@ -199,7 +295,11 @@ export class MappingTeamsComponent implements OnInit {
     }
 
     const mappings = Object.entries(this.rowsByTab()).flatMap(([tabType, rows]) =>
-      rows.map((row) => this.toApiMapping(row, tabType as MappingTabKey)),
+      rows
+        .filter((row) =>
+          !(tabType === 'executive' && row.id.startsWith('executive-new-') && !row.assignment),
+        )
+        .map((row) => this.toApiMapping(row, tabType as MappingTabKey)),
     );
     this.clearValidationResult();
     this.isSaving.set(true);
@@ -296,13 +396,19 @@ export class MappingTeamsComponent implements OnInit {
   }
 
   exportSummary(): void {
+    const isExecutive = this.selectedTab() === 'executive';
     const rows = this.visibleRows().map((row) => [
-      row.code,
+      isExecutive ? row.branch : row.code,
       row.source,
       row.assignment || 'Unmapped',
-      ...(this.selectedTab() === 'sap' ? [this.formatTotalSales(row.totalSales)] : []),
-      row.context,
+      ...(this.selectedTab() === 'sap'
+        ? [this.formatTotalSales(row.totalSales)]
+        : isExecutive
+          ? ['']
+          : []),
+      ...(isExecutive ? [] : [row.context]),
       row.effectiveFrom,
+      ...(this.selectedTab() === 'sap' || isExecutive ? [row.effectiveTo ?? ''] : []),
       row.status,
     ]);
     const csv = [[...this.activeTab().columns], ...rows]
@@ -318,6 +424,7 @@ export class MappingTeamsComponent implements OnInit {
 
   private mapMappingListResponse(response: unknown): {
     rowsByTab: Record<MappingTabKey, MappingRow[]>;
+    payrollEmployees: MappingEmployeeOption[];
     branches: string[];
   } | null {
     if (
@@ -365,6 +472,11 @@ export class MappingTeamsComponent implements OnInit {
       assembly: [],
     };
     const branches = new Set<string>();
+    for (const employee of payrollEmployees) {
+      if (employee.branch) {
+        branches.add(employee.branch);
+      }
+    }
 
     for (const item of response['data'] as Record<string, unknown>[]) {
       const tab = this.mapTabKey(item['tab_type']);
@@ -383,14 +495,16 @@ export class MappingTeamsComponent implements OnInit {
       }
       const assignment = assignedEmployee?.label || assignmentValue;
       const assignmentOptions =
-        assignment && !payrollEmployees.some((employee) => employee.label === assignment)
-          ? [...payrollEmployees, {
-              id: employeeId,
-              code: assignmentValue,
-              label: assignment,
-              branch,
-            }]
-          : payrollEmployees;
+        tab === 'executive'
+          ? payrollEmployees
+          : assignment && !payrollEmployees.some((employee) => employee.label === assignment)
+            ? [...payrollEmployees, {
+                id: employeeId,
+                code: assignmentValue,
+                label: assignment,
+                branch,
+              }]
+            : payrollEmployees;
 
       rowsByTab[tab].push({
         id,
@@ -409,6 +523,12 @@ export class MappingTeamsComponent implements OnInit {
         contextLabel: this.valueAsString(item['context_label']),
         effectiveFromValue: this.valueAsString(item['effective_from']),
         effectiveFrom: this.formatEffectiveDate(this.valueAsString(item['effective_from'])),
+        ...(this.valueAsString(item['effective_to'])
+          ? {
+              effectiveToValue: this.valueAsString(item['effective_to']),
+              effectiveTo: this.formatEffectiveDate(this.valueAsString(item['effective_to'])),
+            }
+          : {}),
         status: this.valueAsString(item['status']) || (assignment ? 'Mapped' : 'Unmapped'),
         sapSlpCode: this.valueAsNumberOrNull(item['sap_slp_code']),
         sapDocEntry: this.valueAsNumberOrNull(item['sap_doc_entry']),
@@ -417,8 +537,40 @@ export class MappingTeamsComponent implements OnInit {
       });
     }
 
+    const executiveBranches = new Set(
+      rowsByTab.executive
+        .map((row) => row.branch || row.context)
+        .filter((branch) => Boolean(branch)),
+    );
+    for (const branch of [...branches].sort((a, b) => a.localeCompare(b))) {
+      if (executiveBranches.has(branch)) {
+        continue;
+      }
+      rowsByTab.executive.push({
+        id: `executive-${encodeURIComponent(branch)}`,
+        tabType: 'executive',
+        code: branch,
+        source: '',
+        assignment: '',
+        assignmentValue: '',
+        employeeId: null,
+        assignmentOptions: payrollEmployees,
+        branch,
+        context: branch,
+        contextLabel: branch,
+        effectiveFromValue: '',
+        effectiveFrom: '',
+        status: 'Unmapped',
+        sapSlpCode: null,
+        sapDocEntry: null,
+        splitPercentage: 100,
+        meta: null,
+      });
+    }
+
     return {
       rowsByTab,
+      payrollEmployees,
       branches: [...branches].sort((a, b) => a.localeCompare(b)),
     };
   }
@@ -501,13 +653,70 @@ export class MappingTeamsComponent implements OnInit {
   private updateRowAssignment(row: MappingRow, assignment: string): MappingRow {
     const employee = row.assignmentOptions.find((option) => option.label === assignment);
     const isMatchedEmployee = Boolean(employee);
+    const branch = employee?.branch || row.branch;
     return {
       ...row,
+      source: row.tabType === 'executive' ? assignment : row.source,
       assignment,
       assignmentValue: employee?.code ?? '',
       employeeId: employee?.id || null,
-      branch: employee?.branch || row.branch,
+      branch,
+      context: row.tabType === 'executive' ? employee?.branch || row.context : row.context,
+      contextLabel: row.tabType === 'executive' ? employee?.branch || row.contextLabel : row.contextLabel,
       status: isMatchedEmployee ? 'Mapped' : 'Unmapped',
+    };
+  }
+
+  private updateDateRange(tab: 'sap' | 'executive', fromDate: string, toDate: string): void {
+    const fromDateSignal = tab === 'sap' ? this.sapFromDate : this.executiveFromDate;
+    const toDateSignal = tab === 'sap' ? this.sapToDate : this.executiveToDate;
+    fromDateSignal.set(fromDate);
+    toDateSignal.set(toDate);
+    this.clearValidationResult();
+    this.rowsByTab.update((rowsByTab) => ({
+      ...rowsByTab,
+      [tab]: rowsByTab[tab].map((row) => ({
+        ...row,
+        effectiveFromValue: fromDate,
+        effectiveFrom: this.formatEffectiveDate(fromDate),
+        effectiveToValue: toDate || undefined,
+        effectiveTo: toDate ? this.formatEffectiveDate(toDate) : '',
+      })),
+    }));
+    if (tab === 'sap') {
+      this.loadMappings();
+    }
+  }
+
+  private createEmptyExecutiveRow(): MappingRow {
+    let id: string;
+    do {
+      id = `executive-new-${++this.newExecutiveRowCounter}`;
+    } while (this.rowsByTab().executive.some((row) => row.id === id));
+
+    return {
+      id,
+      tabType: 'executive',
+      code: '',
+      source: '',
+      assignment: '',
+      assignmentValue: '',
+      employeeId: null,
+      assignmentOptions: this.payrollEmployees(),
+      branch: '',
+      context: '',
+      contextLabel: '',
+      effectiveFrom: this.formatEffectiveDate(this.executiveFromDate()),
+      effectiveFromValue: this.executiveFromDate(),
+      effectiveTo: this.executiveToDate()
+        ? this.formatEffectiveDate(this.executiveToDate())
+        : '',
+      effectiveToValue: this.executiveToDate() || undefined,
+      status: 'Unmapped',
+      sapSlpCode: null,
+      sapDocEntry: null,
+      splitPercentage: 100,
+      meta: null,
     };
   }
 
@@ -533,6 +742,9 @@ export class MappingTeamsComponent implements OnInit {
     }
     if (row.effectiveFromValue) {
       mapping['effective_from'] = row.effectiveFromValue;
+    }
+    if (row.effectiveToValue) {
+      mapping['effective_to'] = row.effectiveToValue;
     }
     if (row.meta) {
       mapping['meta'] = row.meta;
