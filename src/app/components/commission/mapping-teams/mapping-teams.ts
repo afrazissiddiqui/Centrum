@@ -22,6 +22,8 @@ interface MappingRow {
   assignmentValue: string;
   employeeId: string | null;
   assignedExecutive?: 'Yes' | 'No';
+  isPersisted?: boolean;
+  isDirty?: boolean;
   assignmentOptions: MappingEmployeeOption[];
   totalSales?: number | null;
   branch: string;
@@ -45,9 +47,16 @@ interface MappingEmployeeOption {
   branch?: string;
 }
 
+interface CommissionSchemeOption {
+  code: string;
+  rate: number | null;
+  rateMode: 'Percentage' | 'Fixed amount';
+}
+
 const COMMISSION_MAPPING_SAVE_URL = publicApiUrl('commission-mapping-save');
 const COMMISSION_MAPPING_VALIDATE_URL = publicApiUrl('commission-mapping-validate');
 const COMMISSION_MAPPING_SYNC_SAP_URL = publicApiUrl('commission-mapping-sync-sap');
+const COMMISSION_SCHEME_LIST_URL = publicApiUrl('commission-scheme-list');
 
 @Component({
   selector: 'app-mapping-teams',
@@ -68,13 +77,13 @@ export class MappingTeamsComponent implements OnInit {
       id: 'sap',
       title: 'SAP Employee Mapping',
       description: 'Explicitly link SAP Business One Sales Employees (OSLP) to Payroll Employee IDs before calculation.',
-      columns: ['SAP SlpCode', 'SAP Sales Employee', 'Payroll Employee', 'Total Sales', 'Branch', 'From Date', 'To Date', 'Status'],
+      columns: ['SAP SlpCode', 'SAP Sales Employee', 'Payroll Employee', 'Total Sales', 'Affected Sales', 'Branch', 'From Date', 'To Date', 'Status', 'Actions'],
     },
     {
       id: 'executive',
       title: 'Branch-Executive',
       description: 'Assign an executive pool to each branch and keep branch commission splits aligned.',
-      columns: ['Branch', 'Executive Pool', 'Assigned Executive', 'Total Sales', 'From Date', 'To Date', 'Status'],
+      columns: ['Branch', 'Executive Pool', 'Assigned Executive', 'Total Sales', 'Affected Sales', 'From Date', 'To Date', 'Status', 'Actions'],
     },
     {
       id: 'production',
@@ -103,6 +112,10 @@ export class MappingTeamsComponent implements OnInit {
   readonly loadError = signal('');
   readonly activePayrollSearch = signal('');
   readonly payrollEmployees = signal<MappingEmployeeOption[]>([]);
+  readonly commissionSchemes = signal<CommissionSchemeOption[]>([]);
+  readonly selectedCommissionSchemeCode = signal('');
+  readonly isLoadingCommissionSchemes = signal(true);
+  readonly commissionSchemeLoadError = signal('');
   readonly sapFromDate = signal('2026-11-01');
   readonly sapToDate = signal('2026-12-03');
   readonly executiveFromDate = signal('');
@@ -117,6 +130,11 @@ export class MappingTeamsComponent implements OnInit {
 
   readonly activeTab = computed(
     () => this.tabs.find((tab) => tab.id === this.selectedTab()) ?? this.tabs[0],
+  );
+  readonly selectedCommissionScheme = computed(
+    () => this.commissionSchemes().find(
+      (scheme) => scheme.code === this.selectedCommissionSchemeCode(),
+    ) ?? null,
   );
   readonly activeFromDate = computed(() =>
     this.selectedTab() === 'sap' ? this.sapFromDate() : this.executiveFromDate(),
@@ -144,6 +162,49 @@ export class MappingTeamsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadMappings();
+    this.loadCommissionSchemeCodes();
+  }
+
+  private loadCommissionSchemeCodes(): void {
+    this.http.get<unknown>(COMMISSION_SCHEME_LIST_URL).subscribe({
+      next: (response) => {
+        if (
+          !this.isRecord(response) ||
+          response['status'] === false ||
+          !Array.isArray(response['data']) ||
+          !response['data'].every((item: unknown) => this.isRecord(item))
+        ) {
+          this.commissionSchemeLoadError.set('Commission schemes could not be loaded. The API response was invalid.');
+          this.isLoadingCommissionSchemes.set(false);
+          return;
+        }
+
+        const schemesByCode = new Map<string, CommissionSchemeOption>();
+        for (const item of response['data'] as Record<string, unknown>[]) {
+          const code = this.valueAsString(item['code']).trim();
+          if (!code) {
+            continue;
+          }
+          schemesByCode.set(code, {
+            code,
+            rate: this.valueAsNumberOrNull(item['rate']),
+            rateMode: item['rate_mode'] === 'Fixed amount' ? 'Fixed amount' : 'Percentage',
+          });
+        }
+        const schemes = [...schemesByCode.values()]
+          .sort((left, right) => left.code.localeCompare(right.code));
+        this.commissionSchemes.set(schemes);
+        if (!schemes.some((scheme) => scheme.code === this.selectedCommissionSchemeCode())) {
+          this.selectedCommissionSchemeCode.set('');
+        }
+        this.commissionSchemeLoadError.set('');
+        this.isLoadingCommissionSchemes.set(false);
+      },
+      error: () => {
+        this.commissionSchemeLoadError.set('Unable to load commission schemes. Please try again later.');
+        this.isLoadingCommissionSchemes.set(false);
+      },
+    });
   }
 
   private loadMappings(onComplete?: (loaded: boolean) => void): void {
@@ -242,7 +303,12 @@ export class MappingTeamsComponent implements OnInit {
     const visibleRows = this.visibleRows();
     const isLastVisibleRow = visibleRows[visibleRows.length - 1]?.id === rowId;
     const updatedRows = currentRows.map((row) =>
-      row.id === rowId ? this.updateRowAssignment(row, assignment) : row,
+      row.id === rowId
+        ? {
+            ...this.updateRowAssignment(row, assignment),
+            ...(tab === 'sap' ? { isDirty: assignment !== row.assignment } : {}),
+          }
+        : row,
     );
     const updatedRow = updatedRows.find((row) => row.id === rowId);
     if (
@@ -285,6 +351,24 @@ export class MappingTeamsComponent implements OnInit {
             }
           : row,
       ),
+    }));
+  }
+
+  removeUnsavedRow(rowId: string): void {
+    const tab = this.selectedTab();
+    const row = this.rowsByTab()[tab].find((item) => item.id === rowId);
+    const canRemove =
+      tab === 'sap'
+        ? row?.isDirty === true
+        : tab === 'executive' && row?.isPersisted !== true;
+    if (!row || !canRemove) {
+      return;
+    }
+
+    this.clearValidationResult();
+    this.rowsByTab.update((rowsByTab) => ({
+      ...rowsByTab,
+      [tab]: rowsByTab[tab].filter((item) => item.id !== rowId),
     }));
   }
 
@@ -352,11 +436,24 @@ export class MappingTeamsComponent implements OnInit {
       return;
     }
 
-    const mappings = Object.entries(this.rowsByTab()).flatMap(([tabType, rows]) =>
+    const rowsByTab = this.rowsByTab();
+    const sortedExecutiveRows = [...rowsByTab.executive].sort((left, right) => {
+      const leftBranch = left.branch.trim();
+      const rightBranch = right.branch.trim();
+      if (!leftBranch) {
+        return rightBranch ? 1 : 0;
+      }
+      if (!rightBranch) {
+        return -1;
+      }
+      return leftBranch.localeCompare(rightBranch, undefined, { sensitivity: 'base' });
+    });
+    const rowsToSave = { ...rowsByTab, executive: sortedExecutiveRows };
+    this.rowsByTab.set(rowsToSave);
+
+    const mappings = Object.entries(rowsToSave).flatMap(([tabType, rows]) =>
       rows
-        .filter((row) =>
-          !(tabType === 'executive' && row.id.startsWith('executive-new-') && !row.assignment),
-        )
+        .filter((row) => tabType !== 'executive' || Boolean(row.assignment.trim()))
         .map((row) => this.toApiMapping(row, tabType as MappingTabKey)),
     );
     this.clearValidationResult();
@@ -369,6 +466,13 @@ export class MappingTeamsComponent implements OnInit {
           this.notice.set(this.apiMessage(response) || 'Mapping changes could not be saved.');
           return;
         }
+        this.rowsByTab.update((currentRows) => ({
+          ...currentRows,
+          sap: currentRows.sap.map((row) => ({ ...row, isDirty: false })),
+          executive: currentRows.executive
+            .filter((row) => Boolean(row.assignment.trim()))
+            .map((row) => ({ ...row, isPersisted: true })),
+        }));
         this.notice.set('Mapping changes saved successfully.');
       },
       error: (error: unknown) => {
@@ -455,15 +559,14 @@ export class MappingTeamsComponent implements OnInit {
 
   exportSummary(): void {
     const isExecutive = this.selectedTab() === 'executive';
+    const hasSalesColumns = this.selectedTab() === 'sap' || isExecutive;
     const rows = this.visibleRows().map((row) => [
       isExecutive ? row.branch : row.code,
       row.source,
       row.assignment || 'Unmapped',
-      ...(this.selectedTab() === 'sap'
-        ? [this.formatTotalSales(row.totalSales)]
-        : isExecutive
-          ? ['']
-          : []),
+      ...(hasSalesColumns
+        ? [this.formatTotalSales(row.totalSales), this.formatAffectedSales(row.totalSales)]
+        : []),
       ...(isExecutive ? [] : [row.context]),
       row.effectiveFrom,
       ...(this.selectedTab() === 'sap' || isExecutive ? [row.effectiveTo ?? ''] : []),
@@ -579,7 +682,10 @@ export class MappingTeamsComponent implements OnInit {
         assignmentValue,
         employeeId: employeeId || null,
         ...(tab === 'executive'
-          ? { assignedExecutive: this.mapAssignedExecutive(item, Boolean(assignment)) }
+          ? {
+              assignedExecutive: this.mapAssignedExecutive(item, Boolean(assignment)),
+              isPersisted: true,
+            }
           : {}),
         assignmentOptions,
         totalSales: this.mapTotalSales(item),
@@ -620,6 +726,7 @@ export class MappingTeamsComponent implements OnInit {
         assignmentValue: '',
         employeeId: null,
         assignedExecutive: 'No',
+        isPersisted: false,
         assignmentOptions: payrollEmployees,
         branch,
         context: branch,
@@ -729,6 +836,19 @@ export class MappingTeamsComponent implements OnInit {
     }).format(value)}`;
   }
 
+  formatAffectedSales(totalSales: number | null | undefined): string {
+    const scheme = this.selectedCommissionScheme();
+    if (
+      totalSales === null ||
+      totalSales === undefined ||
+      scheme?.rate === null ||
+      scheme?.rateMode !== 'Percentage'
+    ) {
+      return '–';
+    }
+    return this.formatTotalSales(totalSales * scheme.rate / 100);
+  }
+
   private valueAsString(value: unknown): string {
     return value === null || value === undefined ? '' : String(value);
   }
@@ -798,6 +918,7 @@ export class MappingTeamsComponent implements OnInit {
       assignmentValue: '',
       employeeId: null,
       assignedExecutive: 'No',
+      isPersisted: false,
       assignmentOptions: this.payrollEmployees(),
       branch: '',
       context: '',

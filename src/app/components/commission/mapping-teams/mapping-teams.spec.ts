@@ -10,6 +10,16 @@ const mappingListUrl = (fromDate = '2026-11-01', toDate = '2026-12-03', tab = 's
       `from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
   );
 
+const flushCommissionSchemes = (httpMock: HttpTestingController) => {
+  httpMock.expectOne(publicApiUrl('commission-scheme-list')).flush({
+    status: true,
+    data: [
+      { code: 'SCH-SLS-DHA-01', rate: 3, rate_mode: 'Percentage' },
+      { code: 'SCH-EXEC-01', rate: 15, rate_mode: 'Percentage' },
+    ],
+  });
+};
+
 describe('MappingTeamsComponent', () => {
   let httpMock: HttpTestingController;
 
@@ -28,6 +38,7 @@ describe('MappingTeamsComponent', () => {
     const component = fixture.componentInstance;
 
     fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
 
     const request = httpMock.expectOne(mappingListUrl());
     expect(request.request.method).toBe('GET');
@@ -76,6 +87,14 @@ describe('MappingTeamsComponent', () => {
       summary: { total: 1, mapped: 1, unmapped: 0 },
     });
 
+    expect(component.commissionSchemes().map((scheme) => scheme.code)).toEqual([
+      'SCH-EXEC-01',
+      'SCH-SLS-DHA-01',
+    ]);
+    component.selectedCommissionSchemeCode.set('SCH-EXEC-01');
+    expect(component.formatAffectedSales(2261925)).toBe('PKR 339,288.75');
+    expect(component.tabs.find((tab) => tab.id === 'executive')?.columns)
+      .toContain('Affected Sales');
     expect(component.rowsByTab().sap).toEqual([
       {
         id: '2',
@@ -120,6 +139,7 @@ describe('MappingTeamsComponent', () => {
     const component = fixture.componentInstance;
 
     fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
     httpMock.expectOne(mappingListUrl()).flush({
       status: true,
       data: [
@@ -152,6 +172,7 @@ describe('MappingTeamsComponent', () => {
     const component = fixture.componentInstance;
 
     fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
     httpMock.expectOne(mappingListUrl()).flush('Unavailable', {
       status: 500,
       statusText: 'Server Error',
@@ -251,15 +272,19 @@ describe('MappingTeamsComponent', () => {
         branch_name: 'Lahore',
       }],
     });
-    component.updateAssignment('executive-DHA', 'EMP-1017 · Sana Iqbal');
+    component.updateAssignment('executive-Lahore', 'EMP-1017 · Sana Iqbal');
 
-    expect(component.rowsByTab().executive[0].branch).toBe('Lahore');
-    expect(component.rowsByTab().executive[0].context).toBe('Lahore');
-    expect(component.rowsByTab().executive[0].contextLabel).toBe('Lahore');
-    expect(component.rowsByTab().executive[0].totalSales).toBe(765432);
-    expect(component.rowsByTab().executive.length).toBe(2);
-    expect(component.rowsByTab().executive[1].assignment).toBe('');
     expect(component.rowsByTab().executive[1].branch).toBe('Lahore');
+    expect(component.rowsByTab().executive[1].context).toBe('Lahore');
+    expect(component.rowsByTab().executive[1].contextLabel).toBe('Lahore');
+    expect(component.rowsByTab().executive[1].totalSales).toBe(765432);
+    expect(component.rowsByTab().executive.length).toBe(3);
+    expect(component.rowsByTab().executive[2].assignment).toBe('');
+    expect(component.rowsByTab().executive[2].branch).toBe('');
+    expect(component.rowsByTab().executive[2].isPersisted).toBe(false);
+    component.removeUnsavedRow(component.rowsByTab().executive[2].id);
+    component.removeUnsavedRow('executive-Lahore');
+    expect(component.rowsByTab().executive.length).toBe(2);
 
     component.setExecutiveFromDate('2026-12-01');
     httpMock.expectOne(mappingListUrl('2026-12-01', '', 'executive')).flush({
@@ -305,6 +330,7 @@ describe('MappingTeamsComponent', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
 
     httpMock.expectOne(mappingListUrl()).flush({
       status: true,
@@ -355,6 +381,7 @@ describe('MappingTeamsComponent', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
     httpMock.expectOne(mappingListUrl()).flush({
       status: true,
       data: [{
@@ -400,10 +427,115 @@ describe('MappingTeamsComponent', () => {
     expect(component.isSaving()).toBe(false);
   });
 
+  it('allows removing an SAP mapping row after it has an unsaved edit', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
+    httpMock.expectOne(mappingListUrl()).flush({
+      status: true,
+      data: [{
+        id: 44,
+        tab_type: 'sap',
+        code: 'SLP-44',
+        source_label: 'Salesperson',
+        employee_id: 1004,
+        assignment_value: 'EMP-1004',
+        branch: 'DHA',
+        status: 'Mapped',
+      }],
+      employees: [
+        { id: 1004, code: 'EMP-1004', name: 'Ali Raza' },
+        { id: 1011, code: 'EMP-1011', name: 'Ahmed Khan' },
+      ],
+    });
+
+    component.removeUnsavedRow('44');
+    expect(component.rowsByTab().sap.length).toBe(1);
+
+    component.updateAssignment('44', 'EMP-1011 · Ahmed Khan');
+    expect(component.rowsByTab().sap[0].isDirty).toBe(true);
+
+    component.removeUnsavedRow('44');
+    expect(component.rowsByTab().sap).toEqual([]);
+    component.saveMappings();
+    const request = httpMock.expectOne(publicApiUrl('commission-mapping-save'));
+    expect(request.request.body.mappings).toEqual([]);
+    request.flush({ status: true });
+  });
+
+  it('sorts Branch-Executive rows by branch before saving', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
+    httpMock.expectOne(mappingListUrl()).flush({
+      status: true,
+      data: [
+        {
+          id: 1,
+          tab_type: 'executive',
+          code: 'MB',
+          branch: 'MB',
+          assignment_value: 'Executive 1',
+        },
+        {
+          id: 2,
+          tab_type: 'executive',
+          code: 'DHA',
+          branch: 'DHA',
+          assignment_value: 'Executive 2',
+        },
+      ],
+      employees: [],
+    });
+
+    component.saveMappings();
+
+    const request = httpMock.expectOne(publicApiUrl('commission-mapping-save'));
+    expect(
+      request.request.body.mappings.map((mapping: Record<string, unknown>) => mapping['branch']),
+    ).toEqual(['DHA', 'MB']);
+    expect(component.rowsByTab().executive.map((row) => row.branch)).toEqual(['DHA', 'MB']);
+    request.flush({ status: true });
+    expect(component.rowsByTab().executive.map((row) => row.branch)).toEqual(['DHA', 'MB']);
+  });
+
+  it('omits empty Executive Pool rows from save and clears them after a successful save', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
+    httpMock.expectOne(mappingListUrl()).flush({
+      status: true,
+      data: [
+        {
+          id: 1,
+          tab_type: 'executive',
+          code: 'DHA',
+          branch: 'DHA',
+          assignment_value: 'Ali Raza',
+          employee_id: 1004,
+        },
+        { id: 2, tab_type: 'executive', code: 'MB', branch: 'MB' },
+      ],
+      employees: [{ id: 1004, code: 'EMP-1004', name: 'Ali Raza' }],
+    });
+
+    component.saveMappings();
+    const request = httpMock.expectOne(publicApiUrl('commission-mapping-save'));
+    expect(request.request.body.mappings.map((mapping: Record<string, unknown>) => mapping['branch']))
+      .toEqual(['DHA']);
+
+    request.flush({ status: true });
+    expect(component.rowsByTab().executive.map((row) => row.branch)).toEqual(['DHA']);
+  });
+
   it('validates mappings with an empty request body and displays API warnings', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
     httpMock.expectOne(mappingListUrl()).flush({
       status: true,
       data: [],
@@ -431,6 +563,7 @@ describe('MappingTeamsComponent', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
     httpMock.expectOne(mappingListUrl()).flush({
       status: true,
       data: [],

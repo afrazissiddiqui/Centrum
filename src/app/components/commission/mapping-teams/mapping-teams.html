@@ -100,6 +100,27 @@
       <p>{{ activeTab().description }}</p>
       <div class="mapping-actions">
         @if (selectedTab() === 'sap' || selectedTab() === 'executive') {
+          <label class="mapping-date-field mapping-scheme-field">
+            <span>Commission Scheme Setup</span>
+            <select
+              aria-label="Commission Scheme Setup"
+              [ngModel]="selectedCommissionSchemeCode()"
+              (ngModelChange)="selectedCommissionSchemeCode.set($event)"
+              [disabled]="
+                isLoadingCommissionSchemes() ||
+                !!commissionSchemeLoadError() ||
+                commissionSchemes().length === 0
+              "
+            >
+              <option value="">Select Commission Scheme...</option>
+              @for (scheme of commissionSchemes(); track scheme.code) {
+                <option [value]="scheme.code">{{ scheme.code }}</option>
+              }
+            </select>
+            @if (commissionSchemeLoadError()) {
+              <small class="mapping-field-error">{{ commissionSchemeLoadError() }}</small>
+            }
+          </label>
           <label class="mapping-date-field">
             <span>From Date</span>
             <input
@@ -239,8 +260,10 @@
                 </td>
                 @if (selectedTab() === 'sap') {
                   <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
+                  <td class="numeric-cell">{{ formatAffectedSales(row.totalSales) }}</td>
                 } @else if (selectedTab() === 'executive') {
                   <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
+                  <td class="numeric-cell">{{ formatAffectedSales(row.totalSales) }}</td>
                 }
                 @if (selectedTab() !== 'executive') {
                   <td>{{ selectedTab() === 'sap' ? row.branch : row.context }}</td>
@@ -258,6 +281,27 @@
                     {{ row.status }}
                   </span>
                 </td>
+                @if (selectedTab() === 'executive' || selectedTab() === 'sap') {
+                  <td>
+                    @if (
+                      (selectedTab() === 'executive' && row.isPersisted !== true) ||
+                      (selectedTab() === 'sap' && row.isDirty === true)
+                    ) {
+                      <button
+                        type="button"
+                        class="button button--secondary mapping-row-remove"
+                        [attr.aria-label]="
+                          selectedTab() === 'executive'
+                            ? 'Remove unsaved executive pool for ' + (row.branch || row.code || 'new row')
+                            : 'Remove unsaved SAP mapping for ' + row.code
+                        "
+                        (click)="removeUnsavedRow(row.id)"
+                      >
+                        Remove
+                      </button>
+                    }
+                  </td>
+                }
               </tr>
             } @empty {
               <tr>
