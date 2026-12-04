@@ -21,6 +21,7 @@ interface MappingRow {
   assignment: string;
   assignmentValue: string;
   employeeId: string | null;
+  assignedExecutive?: 'Yes' | 'No';
   assignmentOptions: MappingEmployeeOption[];
   totalSales?: number | null;
   branch: string;
@@ -59,6 +60,8 @@ const COMMISSION_MAPPING_SYNC_SAP_URL = publicApiUrl('commission-mapping-sync-sa
 export class MappingTeamsComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private newExecutiveRowCounter = 0;
+  private hasInitializedExecutiveDateRange = false;
+  private executiveSalesByBranch = new Map<string, number | null>();
 
   readonly tabs: MappingTab[] = [
     {
@@ -145,10 +148,18 @@ export class MappingTeamsComponent implements OnInit {
 
   private loadMappings(onComplete?: (loaded: boolean) => void): void {
     this.isLoading.set(true);
-    const params = new URLSearchParams({
-      from_date: this.sapFromDate(),
-      to_date: this.sapToDate(),
-    });
+    const tab = this.selectedTab();
+    const params = new URLSearchParams();
+    if (tab === 'sap') {
+      params.set('from_date', this.sapFromDate());
+      params.set('to_date', this.sapToDate());
+    } else if (tab === 'executive') {
+      params.set('tab', tab);
+      params.set('from_date', this.executiveFromDate());
+      params.set('to_date', this.executiveToDate());
+    } else {
+      params.set('tab', tab);
+    }
     const url = publicApiUrl(`commission-mapping-list?${params.toString()}`);
     this.http.get<unknown>(url).subscribe({
       next: (response) => {
@@ -156,9 +167,17 @@ export class MappingTeamsComponent implements OnInit {
         if (mapped === null) {
           this.loadError.set('Mappings could not be loaded. The API response was invalid.');
         } else {
-          this.rowsByTab.set({
-            ...mapped.rowsByTab,
-            sap: mapped.rowsByTab.sap.map((row) => ({
+          const existingRows = this.rowsByTab();
+          const nextRows = { ...existingRows };
+          if (tab === 'executive' || mapped.rowsByTab.executive.length > 0) {
+            this.executiveSalesByBranch = new Map(
+              mapped.rowsByTab.executive
+                .filter((row) => row.branch)
+                .map((row) => [row.branch, row.totalSales ?? null]),
+            );
+          }
+          if (tab === 'sap') {
+            nextRows.sap = mapped.rowsByTab.sap.map((row) => ({
               ...row,
               effectiveFromValue: this.sapFromDate(),
               effectiveFrom: this.formatEffectiveDate(this.sapFromDate()),
@@ -166,16 +185,32 @@ export class MappingTeamsComponent implements OnInit {
               effectiveTo: this.sapToDate()
                 ? this.formatEffectiveDate(this.sapToDate())
                 : '',
-            })),
-          });
+            }));
+          } else if (tab === 'executive') {
+            const executiveRows = mapped.rowsByTab.executive;
+            if (!this.hasInitializedExecutiveDateRange) {
+              this.executiveFromDate.set(
+                executiveRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '',
+              );
+              this.executiveToDate.set(
+                executiveRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '',
+              );
+              this.hasInitializedExecutiveDateRange = true;
+            }
+            nextRows.executive = executiveRows.map((row) => ({
+              ...row,
+              effectiveFromValue: this.executiveFromDate(),
+              effectiveFrom: this.formatEffectiveDate(this.executiveFromDate()),
+              effectiveToValue: this.executiveToDate(),
+              effectiveTo: this.executiveToDate()
+                ? this.formatEffectiveDate(this.executiveToDate())
+                : '',
+            }));
+          } else {
+            nextRows[tab] = mapped.rowsByTab[tab];
+          }
+          this.rowsByTab.set(nextRows);
           this.payrollEmployees.set(mapped.payrollEmployees);
-          const executiveRows = mapped.rowsByTab.executive;
-          this.executiveFromDate.set(
-            executiveRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '',
-          );
-          this.executiveToDate.set(
-            executiveRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '',
-          );
           this.branches.set(mapped.branches);
           this.loadError.set('');
         }
@@ -194,6 +229,8 @@ export class MappingTeamsComponent implements OnInit {
     this.selectedTab.set(tab);
     this.activePayrollSearch.set('');
     this.notice.set('');
+    this.clearValidationResult();
+    this.loadMappings();
   }
 
   updateAssignment(rowId: string, assignment: string): void {
@@ -239,7 +276,28 @@ export class MappingTeamsComponent implements OnInit {
               assignment: pool,
               assignmentValue: employee?.code ?? '',
               employeeId: employee?.id || null,
+              branch: employee?.branch || row.branch,
+              context: employee?.branch || row.context,
+              contextLabel: employee?.branch || row.contextLabel,
+              totalSales: this.salesForExecutiveBranch(employee?.branch || row.branch),
+              assignedExecutive: pool ? 'Yes' : 'No',
               status: pool ? 'Mapped' : 'Unmapped',
+            }
+          : row,
+      ),
+    }));
+  }
+
+  updateAssignedExecutive(rowId: string, value: 'Yes' | 'No'): void {
+    this.clearValidationResult();
+    this.rowsByTab.update((rowsByTab) => ({
+      ...rowsByTab,
+      executive: rowsByTab.executive.map((row) =>
+        row.id === rowId
+          ? {
+              ...row,
+              assignedExecutive: value,
+              status: value === 'Yes' && row.assignment ? 'Mapped' : 'Unmapped',
             }
           : row,
       ),
@@ -489,7 +547,11 @@ export class MappingTeamsComponent implements OnInit {
       const employeeId = this.valueAsString(item['employee_id']);
       const assignedEmployee =
         employeeById.get(employeeId) || employeeByReference.get(assignmentValue);
-      const branch = assignedEmployee?.branch || this.valueAsString(item['branch']);
+      const responseBranch = this.valueAsString(item['branch']);
+      const branch =
+        tab === 'executive'
+          ? responseBranch || assignedEmployee?.branch || ''
+          : assignedEmployee?.branch || responseBranch;
       if (branch) {
         branches.add(branch);
       }
@@ -516,6 +578,9 @@ export class MappingTeamsComponent implements OnInit {
         assignment,
         assignmentValue,
         employeeId: employeeId || null,
+        ...(tab === 'executive'
+          ? { assignedExecutive: this.mapAssignedExecutive(item, Boolean(assignment)) }
+          : {}),
         assignmentOptions,
         totalSales: this.mapTotalSales(item),
         branch,
@@ -554,6 +619,7 @@ export class MappingTeamsComponent implements OnInit {
         assignment: '',
         assignmentValue: '',
         employeeId: null,
+        assignedExecutive: 'No',
         assignmentOptions: payrollEmployees,
         branch,
         context: branch,
@@ -607,6 +673,23 @@ export class MappingTeamsComponent implements OnInit {
     }).format(new Date(`${value}T00:00:00Z`));
   }
 
+  private mapAssignedExecutive(item: Record<string, unknown>, hasAssignment: boolean): 'Yes' | 'No' {
+    for (const key of ['assigned_executive', 'assignedExecutive', 'is_assigned']) {
+      const value = item[key];
+      if (value === null || value === undefined || value === '') {
+        continue;
+      }
+      const normalized = String(value).trim().toLowerCase();
+      if (normalized === 'yes' || normalized === '1' || normalized === 'true') {
+        return 'Yes';
+      }
+      if (normalized === 'no' || normalized === '0' || normalized === 'false') {
+        return 'No';
+      }
+    }
+    return hasAssignment ? 'Yes' : 'No';
+  }
+
   private mapTotalSales(item: Record<string, unknown>): number | null {
     const directKeys = [
       'total_sales',
@@ -630,6 +713,10 @@ export class MappingTeamsComponent implements OnInit {
       }
     }
     return null;
+  }
+
+  private salesForExecutiveBranch(branch: string): number | null {
+    return this.executiveSalesByBranch.get(branch) ?? null;
   }
 
   formatTotalSales(value: number | null | undefined): string {
@@ -660,9 +747,17 @@ export class MappingTeamsComponent implements OnInit {
       assignment,
       assignmentValue: employee?.code ?? '',
       employeeId: employee?.id || null,
+      assignedExecutive: row.tabType === 'executive'
+        ? isMatchedEmployee ? 'Yes' : 'No'
+        : row.assignedExecutive,
       branch,
-      context: row.tabType === 'executive' ? employee?.branch || row.context : row.context,
-      contextLabel: row.tabType === 'executive' ? employee?.branch || row.contextLabel : row.contextLabel,
+      ...(row.tabType === 'executive'
+        ? {
+            context: branch || row.context,
+            contextLabel: branch || row.contextLabel,
+            totalSales: this.salesForExecutiveBranch(branch || row.branch),
+          }
+        : {}),
       status: isMatchedEmployee ? 'Mapped' : 'Unmapped',
     };
   }
@@ -683,7 +778,7 @@ export class MappingTeamsComponent implements OnInit {
         effectiveTo: toDate ? this.formatEffectiveDate(toDate) : '',
       })),
     }));
-    if (tab === 'sap') {
+    if (tab === 'sap' || tab === 'executive') {
       this.loadMappings();
     }
   }
@@ -702,6 +797,7 @@ export class MappingTeamsComponent implements OnInit {
       assignment: '',
       assignmentValue: '',
       employeeId: null,
+      assignedExecutive: 'No',
       assignmentOptions: this.payrollEmployees(),
       branch: '',
       context: '',
@@ -731,6 +827,9 @@ export class MappingTeamsComponent implements OnInit {
       branch: row.branch,
       split_percentage: row.splitPercentage,
     };
+    if (tabType === 'executive') {
+      mapping['assigned_executive'] = row.assignedExecutive ?? (row.assignment ? 'Yes' : 'No');
+    }
     if (row.sapSlpCode !== null) {
       mapping['sap_slp_code'] = row.sapSlpCode;
     }

@@ -4,9 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { publicApiUrl } from '../../../config/api.config';
 import { MappingTeamsComponent } from './mapping-teams';
 
-const mappingListUrl = (fromDate = '2026-11-01', toDate = '2026-12-03') =>
+const mappingListUrl = (fromDate = '2026-11-01', toDate = '2026-12-03', tab = 'sap') =>
   publicApiUrl(
-    `commission-mapping-list?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+    `commission-mapping-list?${tab === 'sap' ? '' : `tab=${encodeURIComponent(tab)}&`}` +
+      `from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
   );
 
 describe('MappingTeamsComponent', () => {
@@ -54,10 +55,18 @@ describe('MappingTeamsComponent', () => {
           source_label: 'DHA Executive Pool',
           employee_id: 1004,
           assignment_value: 'Ali Raza',
-          branch: 'DHA',
-          context_label: 'DHA',
+          total_sales: 8924315,
+          branch: 'MB',
+          context_label: 'MB',
           effective_from: '2026-11-01',
           status: 'Mapped',
+        },
+        {
+          id: 4,
+          tab_type: 'executive',
+          code: 'DHA',
+          total_sales: 1234567,
+          branch: 'DHA',
         },
       ],
       employees: [
@@ -93,11 +102,14 @@ describe('MappingTeamsComponent', () => {
         meta: null,
       },
     ]);
+    expect(component.rowsByTab().executive[0].totalSales).toBe(8924315);
     expect(component.rowsByTab().executive[0].assignmentOptions).toEqual(component.payrollEmployees());
     component.updateExecutivePool(component.rowsByTab().executive[0].id, 'EMP-1011 · Ahmed Khan');
     expect(component.rowsByTab().executive[0].source).toBe('EMP-1011 · Ahmed Khan');
     expect(component.rowsByTab().executive[0].status).toBe('Mapped');
-    expect(component.branches()).toEqual(['DHA']);
+    expect(component.rowsByTab().executive[0].branch).toBe('DHA');
+    expect(component.rowsByTab().executive[0].totalSales).toBe(1234567);
+    expect(component.branches()).toEqual(['DHA', 'MB']);
     expect(component.mappingTotals()).toEqual({ total: 1, mapped: 1, unmapped: 0 });
     expect(component.isLoading()).toBe(false);
     expect(component.loadError()).toBe('');
@@ -187,7 +199,7 @@ describe('MappingTeamsComponent', () => {
     expect(component.mappedSalespeople()).toBe(1);
   });
 
-  it('updates the Branch column when an executive pool employee is selected', () => {
+  it('updates executive branch and sales when the selected employee changes branch', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
     component.payrollEmployees.set([
@@ -218,19 +230,73 @@ describe('MappingTeamsComponent', () => {
     }));
 
     component.selectTab('executive');
+    httpMock.expectOne(mappingListUrl('', '', 'executive')).flush({
+      status: true,
+      data: [{
+        id: 'executive-DHA',
+        tab_type: 'executive',
+        code: 'DHA',
+        branch: 'DHA',
+      }, {
+        id: 'executive-Lahore',
+        tab_type: 'executive',
+        code: 'Lahore',
+        branch: 'Lahore',
+        total_sales: 765432,
+      }],
+      employees: [{
+        id: 1017,
+        code: 'EMP-1017',
+        name: 'Sana Iqbal',
+        branch_name: 'Lahore',
+      }],
+    });
     component.updateAssignment('executive-DHA', 'EMP-1017 · Sana Iqbal');
 
     expect(component.rowsByTab().executive[0].branch).toBe('Lahore');
     expect(component.rowsByTab().executive[0].context).toBe('Lahore');
     expect(component.rowsByTab().executive[0].contextLabel).toBe('Lahore');
+    expect(component.rowsByTab().executive[0].totalSales).toBe(765432);
     expect(component.rowsByTab().executive.length).toBe(2);
     expect(component.rowsByTab().executive[1].assignment).toBe('');
-    expect(component.rowsByTab().executive[1].branch).toBe('');
+    expect(component.rowsByTab().executive[1].branch).toBe('Lahore');
 
     component.setExecutiveFromDate('2026-12-01');
+    httpMock.expectOne(mappingListUrl('2026-12-01', '', 'executive')).flush({
+      status: true,
+      data: [{
+        id: 'executive-DHA',
+        tab_type: 'executive',
+        code: 'DHA',
+        branch: 'DHA',
+      }],
+      employees: [{
+        id: 1017,
+        code: 'EMP-1017',
+        name: 'Sana Iqbal',
+        branch_name: 'Lahore',
+      }],
+    });
     component.setExecutiveToDate('2027-01-01');
+    httpMock.expectOne(mappingListUrl('2026-12-01', '2027-01-01', 'executive')).flush({
+      status: true,
+      data: [{
+        id: 'executive-DHA',
+        tab_type: 'executive',
+        code: 'DHA',
+        branch: 'DHA',
+      }],
+      employees: [{
+        id: 1017,
+        code: 'EMP-1017',
+        name: 'Sana Iqbal',
+        branch_name: 'Lahore',
+      }],
+    });
     expect(component.rowsByTab().executive[0].effectiveFromValue).toBe('2026-12-01');
     expect(component.rowsByTab().executive[0].effectiveToValue).toBe('2027-01-01');
+    expect(component.rowsByTab().executive[0].effectiveFrom).toBe('01 Dec 2026');
+    expect(component.rowsByTab().executive[0].effectiveTo).toBe('01 Jan 2027');
     expect(component.rowsByTab().executive[1].effectiveFromValue).toBe('2026-12-01');
 
   });

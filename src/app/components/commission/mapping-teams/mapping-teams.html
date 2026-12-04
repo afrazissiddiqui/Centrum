@@ -229,20 +229,18 @@
                   } @else {
                     <select
                       [attr.aria-label]="activeTab().columns[2] + ' for ' + row.code"
-                      [ngModel]="row.assignment"
-                      (ngModelChange)="updateAssignment(row.id, $event)"
+                      [ngModel]="row.assignedExecutive || 'No'"
+                      (ngModelChange)="updateAssignedExecutive(row.id, $event)"
                     >
-                      <option value="">Select {{ activeTab().columns[2] }}...</option>
-                      <option *ngFor="let option of row.assignmentOptions" [value]="option.label">
-                        {{ option.label }}
-                      </option>
+                      <option value="Yes">Yes</option>
+                      <option value="No">No</option>
                     </select>
                   }
                 </td>
                 @if (selectedTab() === 'sap') {
                   <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
                 } @else if (selectedTab() === 'executive') {
-                  <td class="numeric-cell"></td>
+                  <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
                 }
                 @if (selectedTab() !== 'executive') {
                   <td>{{ selectedTab() === 'sap' ? row.branch : row.context }}</td>
