@@ -48,7 +48,8 @@
 }
 
 .toolbar-pill,
-.toolbar-select select {
+.toolbar-select select,
+.toolbar-select input[type="month"] {
   min-height: 34px;
   padding: 7px 11px;
   color: #25364b;
@@ -61,7 +62,8 @@
   white-space: nowrap;
 }
 
-.toolbar-select select {
+.toolbar-select select,
+.toolbar-select input[type="month"] {
   cursor: pointer;
 }
 
@@ -111,7 +113,8 @@
 .register-table tr:focus-visible,
 .search-field input:focus-visible,
 .status-filter select:focus-visible,
-.toolbar-select select:focus-visible {
+.toolbar-select select:focus-visible,
+.toolbar-select input[type="month"]:focus-visible {
   outline: 3px solid rgba(37, 99, 160, 0.25);
   outline-offset: 1px;
 }

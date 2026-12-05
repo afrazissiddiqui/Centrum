@@ -66,9 +66,11 @@ const COMMISSION_REGISTER_PERIOD = '2026-11';
 })
 export class CommissionRegisterComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private registerRequestVersion = 0;
+  private payableRequestVersion = 0;
   private detailsRequestVersion = 0;
 
-  readonly period = COMMISSION_REGISTER_PERIOD;
+  readonly period = signal(COMMISSION_REGISTER_PERIOD);
   readonly employees = signal<CommissionEmployeeRecord[]>([]);
   readonly summary = signal<CommissionRegisterSummary | null>(null);
   readonly payableRecords = signal<PayrollPayableRecord[]>([]);
@@ -160,6 +162,7 @@ export class CommissionRegisterComponent implements OnInit {
   setStatusFilter(value: string): void {
     this.statusFilter.set(value);
     this.refreshSelectedEmployee();
+    this.loadRegister();
   }
 
   setEmployeeStatus(record: CommissionEmployeeRecord, status: string): void {
@@ -181,6 +184,25 @@ export class CommissionRegisterComponent implements OnInit {
   setSelectedBranch(value: string): void {
     this.selectedBranch.set(value);
     this.refreshSelectedEmployee();
+    this.loadRegister();
+  }
+
+  setPeriod(value: string): void {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value === this.period()) {
+      return;
+    }
+
+    this.period.set(value);
+    this.employees.set([]);
+    this.summary.set(null);
+    this.branches.set([]);
+    this.selectedEmployeeId.set(null);
+    this.detailsRequestVersion++;
+    this.selectedDetails.set([]);
+    this.isLoadingDetails.set(false);
+    this.detailError.set('');
+    this.loadRegister();
+    this.loadPayableCommissions();
   }
 
   selectEmployee(record: CommissionEmployeeRecord): void {
@@ -216,11 +238,20 @@ export class CommissionRegisterComponent implements OnInit {
   }
 
   private loadRegister(): void {
+    const requestVersion = ++this.registerRequestVersion;
+    const period = this.period();
+    this.isLoading.set(true);
+    this.loadError.set('');
     const url = publicApiUrl(
-      `commission-register-list?period=${encodeURIComponent(this.period)}`,
+      `commission-register-list?period=${encodeURIComponent(period)}` +
+        `&branch=${encodeURIComponent(this.selectedBranch())}` +
+        `&status=${encodeURIComponent(this.statusFilter())}`,
     );
     this.http.get<unknown>(url).subscribe({
       next: (response) => {
+        if (requestVersion !== this.registerRequestVersion) {
+          return;
+        }
         const mapped = this.mapRegisterListResponse(response);
         if (mapped === null) {
           this.loadError.set('Commission register could not be loaded. The API response was invalid.');
@@ -234,6 +265,9 @@ export class CommissionRegisterComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: (error: unknown) => {
+        if (requestVersion !== this.registerRequestVersion) {
+          return;
+        }
         this.loadError.set(
           this.apiErrorMessage(error, 'Unable to load the commission register. Please try again later.'),
         );
@@ -248,7 +282,7 @@ export class CommissionRegisterComponent implements OnInit {
     this.detailError.set('');
     this.isLoadingDetails.set(true);
     const url = publicApiUrl(
-      `commission-register-detail/${encodeURIComponent(record.id)}?period=${encodeURIComponent(this.period)}`,
+      `commission-register-detail/${encodeURIComponent(record.id)}?period=${encodeURIComponent(this.period())}`,
     );
     this.http.get<unknown>(url).subscribe({
       next: (response) => {
@@ -276,11 +310,18 @@ export class CommissionRegisterComponent implements OnInit {
   }
 
   private loadPayableCommissions(): void {
+    const requestVersion = ++this.payableRequestVersion;
+    const period = this.period();
+    this.isLoadingPayables.set(true);
+    this.payableError.set('');
     const url = publicApiUrl(
-      `commission-payable-for-payroll?period=${encodeURIComponent(this.period)}`,
+      `commission-payable-for-payroll?period=${encodeURIComponent(period)}`,
     );
     this.http.get<unknown>(url).subscribe({
       next: (response) => {
+        if (requestVersion !== this.payableRequestVersion) {
+          return;
+        }
         const records = this.mapPayableResponse(response);
         if (records === null) {
           this.payableError.set('Payable commissions could not be loaded. The API response was invalid.');
@@ -290,6 +331,9 @@ export class CommissionRegisterComponent implements OnInit {
         this.isLoadingPayables.set(false);
       },
       error: (error: unknown) => {
+        if (requestVersion !== this.payableRequestVersion) {
+          return;
+        }
         this.payableError.set(
           this.apiErrorMessage(error, 'Unable to load payable commissions. Please try again later.'),
         );

@@ -2,7 +2,15 @@
   <header class="register-toolbar">
     <div class="register-heading">
       <h1>Commission Register</h1>
-      <span class="toolbar-pill">Nov 2026 (Current)</span>
+      <label class="toolbar-select">
+        <span class="visually-hidden">Select commission period</span>
+        <input
+          type="month"
+          aria-label="Commission period"
+          [ngModel]="period()"
+          (ngModelChange)="setPeriod($event)"
+        />
+      </label>
       <label class="toolbar-select">
         <span class="visually-hidden">Filter by branch</span>
         <select [ngModel]="selectedBranch()" (ngModelChange)="setSelectedBranch($event)">
@@ -34,7 +42,7 @@
         <ui5-icon name="account" aria-hidden="true"></ui5-icon>
       </div>
       <strong>PKR {{ formatPkr(registerTotal()) }}</strong>
-      <small>Consolidated {{ period }}</small>
+      <small>Consolidated {{ period() }}</small>
     </article>
     <article class="summary-card">
       <div class="summary-card__top">
@@ -228,7 +236,7 @@
   <section class="register-content payable-content" aria-labelledby="payable-title">
     <div class="register-section-heading">
       <h2 id="payable-title">Payable Commissions for Payroll</h2>
-      <span class="table-hint">Period {{ period }}</span>
+      <span class="table-hint">Period {{ period() }}</span>
     </div>
     <div class="register-table-card">
       <div class="table-scroll">

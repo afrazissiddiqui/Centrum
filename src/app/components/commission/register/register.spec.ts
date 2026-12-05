@@ -4,6 +4,19 @@ import { TestBed } from '@angular/core/testing';
 import { publicApiUrl } from '../../../config/api.config';
 import { CommissionRegisterComponent } from './register';
 
+const registerListUrl = (
+  period = '2026-11',
+  branch = 'All Branches',
+  status = 'All Statuses',
+) =>
+  publicApiUrl(
+    `commission-register-list?period=${encodeURIComponent(period)}` +
+      `&branch=${encodeURIComponent(branch)}&status=${encodeURIComponent(status)}`,
+  );
+
+const payableListUrl = (period = '2026-11') =>
+  publicApiUrl(`commission-payable-for-payroll?period=${encodeURIComponent(period)}`);
+
 describe('CommissionRegisterComponent', () => {
   let httpMock: HttpTestingController;
 
@@ -23,12 +36,8 @@ describe('CommissionRegisterComponent', () => {
 
     fixture.detectChanges();
 
-    const registerRequest = httpMock.expectOne(
-      publicApiUrl('commission-register-list?period=2026-11'),
-    );
-    const payableRequest = httpMock.expectOne(
-      publicApiUrl('commission-payable-for-payroll?period=2026-11'),
-    );
+    const registerRequest = httpMock.expectOne(registerListUrl());
+    const payableRequest = httpMock.expectOne(payableListUrl());
     expect(registerRequest.request.method).toBe('GET');
     expect(payableRequest.request.method).toBe('GET');
 
@@ -132,6 +141,7 @@ describe('CommissionRegisterComponent', () => {
     expect(component.employees()[0].status).toBe('Approve');
     component.setEmployeeStatus(component.employees()[1], 'Rejected');
     expect(component.employees()[1].status).toBe('Rejected');
+    component.setEmployeeStatus(component.employees()[1], 'Pending');
 
     component.setStatusFilter('Pending');
     const nextDetailRequest = httpMock.expectOne(
@@ -141,8 +151,84 @@ describe('CommissionRegisterComponent', () => {
       status: true,
       data: [],
     });
+    httpMock.expectOne(registerListUrl('2026-11', 'All Branches', 'Pending')).flush({
+      status: true,
+      data: [
+        {
+          employee_id: 9,
+          employee_code: 'EMP-0009',
+          employee_name: 'Employee Nine',
+          branch: 'Johar Town',
+          sales: 500,
+          executive: 0,
+          production: 100,
+          assembly: 0,
+          total: 600,
+          status: 'Pending',
+        },
+      ],
+    });
     expect(component.selectedEmployee()?.id).toBe('9');
     expect(component.selectedDetails()).toEqual([]);
+  });
+
+  it('reloads register, detail, and payable data for a selected period', () => {
+    const fixture = TestBed.createComponent(CommissionRegisterComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+
+    httpMock.expectOne(registerListUrl()).flush({
+      status: true,
+      data: [
+        {
+          employee_id: 5,
+          employee_code: 'EMP-0005',
+          employee_name: 'Employee Five',
+          branch: 'DHA',
+          sales: 1000,
+          executive: 200,
+          production: 0,
+          assembly: 0,
+          total: 1200,
+          status: 'Approved',
+        },
+      ],
+    });
+    httpMock.expectOne(
+      publicApiUrl('commission-register-detail/5?period=2026-11'),
+    ).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
+
+    component.setPeriod('2026-10');
+
+    httpMock.expectOne(registerListUrl('2026-10')).flush({
+      status: true,
+      period: '2026-10',
+      data: [
+        {
+          employee_id: 5,
+          employee_code: 'EMP-0005',
+          employee_name: 'Employee Five',
+          branch: 'DHA',
+          sales: 900,
+          executive: 100,
+          production: 0,
+          assembly: 0,
+          total: 1000,
+          status: 'Approved',
+        },
+      ],
+    });
+    httpMock.expectOne(
+      publicApiUrl('commission-register-detail/5?period=2026-10'),
+    ).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl('2026-10')).flush({ status: true, data: [] });
+
+    expect(component.period()).toBe('2026-10');
+    expect(component.registerTotal()).toBe(1000);
+    expect(component.isLoading()).toBe(false);
+    expect(component.isLoadingPayables()).toBe(false);
   });
 
   it('reports list and payable API failures', () => {
@@ -151,13 +237,14 @@ describe('CommissionRegisterComponent', () => {
 
     fixture.detectChanges();
 
-    httpMock.expectOne(publicApiUrl('commission-register-list?period=2026-11')).flush(
+    httpMock.expectOne(registerListUrl()).flush(
       'Unavailable',
       { status: 500, statusText: 'Server Error' },
     );
-    httpMock.expectOne(
-      publicApiUrl('commission-payable-for-payroll?period=2026-11'),
-    ).flush('Unavailable', { status: 503, statusText: 'Service Unavailable' });
+    httpMock.expectOne(payableListUrl()).flush('Unavailable', {
+      status: 503,
+      statusText: 'Service Unavailable',
+    });
 
     expect(component.isLoading()).toBe(false);
     expect(component.isLoadingPayables()).toBe(false);
