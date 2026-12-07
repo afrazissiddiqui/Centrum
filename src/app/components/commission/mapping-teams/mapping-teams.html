@@ -129,6 +129,46 @@
             />
           </label>
         }
+        @if (selectedTab() === 'production') {
+          <label class="mapping-date-field">
+            <span>From Date</span>
+            <input
+              type="date"
+              [ngModel]="activeFromDate()"
+              [max]="activeToDate() || null"
+              (ngModelChange)="setActiveFromDate($event)"
+            />
+          </label>
+          <label class="mapping-date-field">
+            <span>To Date</span>
+            <input
+              type="date"
+              [ngModel]="activeToDate()"
+              [min]="activeFromDate() || null"
+              (ngModelChange)="setActiveToDate($event)"
+            />
+          </label>
+        }
+        @if (selectedTab() === 'assembly') {
+          <label class="mapping-date-field">
+            <span>From Date</span>
+            <input
+              type="date"
+              [ngModel]="activeFromDate()"
+              [max]="activeToDate() || null"
+              (ngModelChange)="setActiveFromDate($event)"
+            />
+          </label>
+          <label class="mapping-date-field">
+            <span>To Date</span>
+            <input
+              type="date"
+              [ngModel]="activeToDate()"
+              [min]="activeFromDate() || null"
+              (ngModelChange)="setActiveToDate($event)"
+            />
+          </label>
+        }
         <button
           type="button"
           class="button button--secondary"
@@ -169,6 +209,43 @@
           } @else {
             @for (row of visibleRows(); track row.id) {
               <tr [class.mapping-row--last]="$last">
+                @if (selectedTab() === 'assembly') {
+                  <td class="mapping-code">{{ row.code }}</td>
+                  <td>{{ row.source }}</td>
+                  <td>{{ row.assignment || 'Unmapped' }}</td>
+                  <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
+                  <td class="numeric-cell">
+                    {{ formatAffectedSales(row.totalSales, row.affectedSales, row.schemeCode) }}
+                  </td>
+                  <td>{{ row.effectiveFrom }}</td>
+                  <td>{{ row.effectiveTo ?? '' }}</td>
+                  <td>
+                    <span
+                      class="status-badge"
+                      [class.status-badge--unmapped]="row.status === 'Unmapped'"
+                      [class.status-badge--neutral]="row.status === 'Reconciled'"
+                    >
+                      {{ row.status }}
+                    </span>
+                  </td>
+                } @else if (selectedTab() === 'production') {
+                  <td class="mapping-code">{{ row.code }}</td>
+                  <td>{{ row.source }}</td>
+                  <td>{{ row.assignment || 'Unmapped' }}</td>
+                  <td>{{ row.context }}</td>
+                  <td>{{ row.effectiveFrom }}</td>
+                  <td>{{ row.effectiveTo ?? '' }}</td>
+                  <td>{{ row.branch }}</td>
+                  <td>
+                    <span
+                      class="status-badge"
+                      [class.status-badge--unmapped]="row.status === 'Unmapped'"
+                      [class.status-badge--neutral]="row.status === 'Reconciled'"
+                    >
+                      {{ row.status }}
+                    </span>
+                  </td>
+                } @else {
                 <td class="mapping-code">
                   {{ selectedTab() === 'executive' ? row.branch : row.code }}
                 </td>
@@ -296,6 +373,7 @@
                       </button>
                     }
                   </td>
+                }
                 }
               </tr>
             } @empty {

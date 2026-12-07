@@ -114,13 +114,13 @@ export class MappingTeamsComponent implements OnInit {
       id: 'production',
       title: 'Production Allocation',
       description: 'Reconcile finished-goods production quantities to their commission allocation teams.',
-      columns: ['Production Order', 'Finished Good', 'Production Line', 'FG Units', 'Effective From', 'Status'],
+      columns: ['SAP ID', 'SAP Employees', 'Employees', 'FG Unit', 'From Date', 'To Date', 'Branch', 'Status'],
     },
     {
       id: 'assembly',
       title: 'Assembly Teams',
       description: 'Assign leads to assembly teams and verify team membership and allocation splits.',
-      columns: ['Team', 'Assembly Group', 'Team Lead', 'Members / Split', 'Effective From', 'Status'],
+      columns: ['SAP ID', 'SAP TEAMS', 'Employees', 'Total Delivery', 'Effective Delivery', 'From Date', 'To Date', 'Status'],
     },
   ];
 
@@ -138,13 +138,17 @@ export class MappingTeamsComponent implements OnInit {
   readonly activePayrollSearch = signal('');
   readonly payrollEmployees = signal<MappingEmployeeOption[]>([]);
   readonly commissionSchemes = signal<CommissionSchemeOption[]>([]);
-  readonly selectedCommissionSchemeCode = signal('');
+  readonly commissionSchemeCodes = signal<Record<'sap' | 'executive', string>>({ sap: '', executive: '' });
   readonly isLoadingCommissionSchemes = signal(true);
   readonly commissionSchemeLoadError = signal('');
   readonly sapFromDate = signal('2026-11-01');
   readonly sapToDate = signal('2026-12-03');
   readonly executiveFromDate = signal('');
   readonly executiveToDate = signal('');
+  readonly productionFromDate = signal('');
+  readonly productionToDate = signal('');
+  readonly assemblyFromDate = signal('');
+  readonly assemblyToDate = signal('');
   readonly branches = signal<string[]>([]);
   readonly rowsByTab = signal<Record<MappingTabKey, MappingRow[]>>({
     sap: [],
@@ -154,13 +158,37 @@ export class MappingTeamsComponent implements OnInit {
   });
 
   readonly activeTab = computed(() => this.tabs.find((tab) => tab.id === this.selectedTab()) ?? this.tabs[0]);
+  readonly selectedCommissionSchemeCode = computed(() => {
+    const tab = this.selectedTab();
+    return tab === 'sap' || tab === 'executive' ? this.commissionSchemeCodes()[tab] : '';
+  });
   readonly selectedCommissionScheme = computed(
     () => this.commissionSchemes().find((scheme) => scheme.code === this.selectedCommissionSchemeCode()) ?? null,
   );
-  readonly activeFromDate = computed(() =>
-    this.selectedTab() === 'sap' ? this.sapFromDate() : this.executiveFromDate(),
-  );
-  readonly activeToDate = computed(() => (this.selectedTab() === 'sap' ? this.sapToDate() : this.executiveToDate()));
+  readonly activeFromDate = computed(() => {
+    if (this.selectedTab() === 'sap') {
+      return this.sapFromDate();
+    }
+    if (this.selectedTab() === 'production') {
+      return this.productionFromDate();
+    }
+    if (this.selectedTab() === 'assembly') {
+      return this.assemblyFromDate();
+    }
+    return this.executiveFromDate();
+  });
+  readonly activeToDate = computed(() => {
+    if (this.selectedTab() === 'sap') {
+      return this.sapToDate();
+    }
+    if (this.selectedTab() === 'production') {
+      return this.productionToDate();
+    }
+    if (this.selectedTab() === 'assembly') {
+      return this.assemblyToDate();
+    }
+    return this.executiveToDate();
+  });
   readonly visibleRows = computed(() => {
     const branch = this.selectedBranch();
     return this.rowsByTab()[this.selectedTab()].filter(
@@ -211,9 +239,10 @@ export class MappingTeamsComponent implements OnInit {
         }
         const schemes = [...schemesByCode.values()].sort((left, right) => left.code.localeCompare(right.code));
         this.commissionSchemes.set(schemes);
-        if (!schemes.some((scheme) => scheme.code === this.selectedCommissionSchemeCode())) {
-          this.selectedCommissionSchemeCode.set('');
-        }
+        this.commissionSchemeCodes.update((codes) => ({
+          sap: schemes.some((scheme) => scheme.code === codes.sap) ? codes.sap : '',
+          executive: schemes.some((scheme) => scheme.code === codes.executive) ? codes.executive : '',
+        }));
         this.commissionSchemeLoadError.set('');
         this.isLoadingCommissionSchemes.set(false);
       },
@@ -239,6 +268,14 @@ export class MappingTeamsComponent implements OnInit {
       params.set('tab', tab);
       params.set('from_date', this.executiveFromDate());
       params.set('to_date', this.executiveToDate());
+    } else if (tab === 'production') {
+      params.set('tab', tab);
+      params.set('from_date', this.productionFromDate());
+      params.set('to_date', this.productionToDate());
+    } else if (tab === 'assembly') {
+      params.set('tab', tab);
+      params.set('from_date', this.assemblyFromDate());
+      params.set('to_date', this.assemblyToDate());
     } else {
       params.set('tab', tab);
     }
@@ -250,7 +287,7 @@ export class MappingTeamsComponent implements OnInit {
           this.loadError.set('Mappings could not be loaded. The API response was invalid.');
         } else {
           if (restoreSelectedScheme && mapped.schemeCode) {
-            this.selectedCommissionSchemeCode.set(mapped.schemeCode);
+            this.setCommissionSchemeCode(tab, mapped.schemeCode);
             if (mapped.schemeCode !== requestSchemeCode) {
               this.loadMappings(onComplete);
               return;
@@ -291,6 +328,36 @@ export class MappingTeamsComponent implements OnInit {
               effectiveTo: this.executiveToDate() ? this.formatEffectiveDate(this.executiveToDate()) : '',
             }));
           }
+          if (tab === 'production') {
+            const productionRows = mapped.rowsByTab.production;
+            if (!this.productionFromDate() && !this.productionToDate()) {
+            this.productionFromDate.set(
+              productionRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '',
+            );
+            this.productionToDate.set(productionRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '');
+            }
+            nextRows.production = productionRows.map((row) => ({
+            ...row,
+            effectiveFromValue: this.productionFromDate(),
+            effectiveFrom: this.formatEffectiveDate(this.productionFromDate()),
+            effectiveToValue: this.productionToDate() || undefined,
+            effectiveTo: this.productionToDate() ? this.formatEffectiveDate(this.productionToDate()) : '',
+            }));
+          }
+          if (tab === 'assembly') {
+            const assemblyRows = mapped.rowsByTab.assembly;
+            if (!this.assemblyFromDate() && !this.assemblyToDate()) {
+              this.assemblyFromDate.set(assemblyRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '');
+              this.assemblyToDate.set(assemblyRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '');
+            }
+            nextRows.assembly = assemblyRows.map((row) => ({
+              ...row,
+              effectiveFromValue: this.assemblyFromDate(),
+              effectiveFrom: this.formatEffectiveDate(this.assemblyFromDate()),
+              effectiveToValue: this.assemblyToDate() || undefined,
+              effectiveTo: this.assemblyToDate() ? this.formatEffectiveDate(this.assemblyToDate()) : '',
+            }));
+          }
           if (tab !== 'sap' && tab !== 'executive') {
             nextRows[tab] = mapped.rowsByTab[tab];
           }
@@ -319,8 +386,15 @@ export class MappingTeamsComponent implements OnInit {
   }
 
   selectCommissionScheme(code: string): void {
-    this.selectedCommissionSchemeCode.set(code);
+    this.setCommissionSchemeCode(this.selectedTab(), code);
     this.loadMappings();
+  }
+
+  private setCommissionSchemeCode(tab: MappingTabKey, code: string): void {
+    if (tab !== 'sap' && tab !== 'executive') {
+      return;
+    }
+    this.commissionSchemeCodes.update((codes) => ({ ...codes, [tab]: code }));
   }
 
   updateAssignment(rowId: string, assignment: string): void {
@@ -430,14 +504,42 @@ export class MappingTeamsComponent implements OnInit {
   }
 
   setActiveFromDate(value: string): void {
-    const tab = this.selectedTab() === 'sap' ? 'sap' : 'executive';
-    const toDate = tab === 'sap' ? this.sapToDate() : this.executiveToDate();
+    const tab =
+      this.selectedTab() === 'sap'
+        ? 'sap'
+        : this.selectedTab() === 'production'
+          ? 'production'
+          : this.selectedTab() === 'assembly'
+            ? 'assembly'
+            : 'executive';
+    const toDate =
+      tab === 'sap'
+        ? this.sapToDate()
+        : tab === 'production'
+          ? this.productionToDate()
+          : tab === 'assembly'
+            ? this.assemblyToDate()
+          : this.executiveToDate();
     this.updateDateRange(tab, value, toDate && value > toDate ? '' : toDate);
   }
 
   setActiveToDate(value: string): void {
-    const tab = this.selectedTab() === 'sap' ? 'sap' : 'executive';
-    const fromDate = tab === 'sap' ? this.sapFromDate() : this.executiveFromDate();
+    const tab =
+      this.selectedTab() === 'sap'
+        ? 'sap'
+        : this.selectedTab() === 'production'
+          ? 'production'
+          : this.selectedTab() === 'assembly'
+            ? 'assembly'
+            : 'executive';
+    const fromDate =
+      tab === 'sap'
+        ? this.sapFromDate()
+        : tab === 'production'
+          ? this.productionFromDate()
+          : tab === 'assembly'
+            ? this.assemblyFromDate()
+          : this.executiveFromDate();
     this.updateDateRange(tab, fromDate && value < fromDate ? '' : fromDate, value);
   }
 
@@ -485,7 +587,6 @@ export class MappingTeamsComponent implements OnInit {
     this.notice.set('');
     this.http
       .post<unknown>(COMMISSION_MAPPING_SAVE_URL, {
-        scheme_code: this.selectedCommissionSchemeCode() || null,
         from_date: this.activeFromDate() || null,
         to_date: this.activeToDate() || null,
         mappings,
@@ -582,6 +683,50 @@ export class MappingTeamsComponent implements OnInit {
   }
 
   exportSummary(): void {
+    if (this.selectedTab() === 'assembly') {
+      const rows = this.visibleRows().map((row) => [
+        row.code,
+        row.source,
+        row.assignment || 'Unmapped',
+        this.formatTotalSales(row.totalSales),
+        this.formatAffectedSales(row.totalSales, row.affectedSales, row.schemeCode),
+        row.effectiveFrom,
+        row.effectiveTo ?? '',
+        row.status,
+      ]);
+      const csv = [[...this.activeTab().columns], ...rows]
+        .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))
+        .join('\r\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'commission-mapping-summary.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+    if (this.selectedTab() === 'production') {
+      const rows = this.visibleRows().map((row) => [
+        row.code,
+        row.source,
+        row.assignment || 'Unmapped',
+        row.context,
+        row.effectiveFrom,
+        row.effectiveTo ?? '',
+        row.branch,
+        row.status,
+      ]);
+      const csv = [[...this.activeTab().columns], ...rows]
+        .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))
+        .join('\r\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'commission-mapping-summary.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
     const isExecutive = this.selectedTab() === 'executive';
     const hasSalesColumns = this.selectedTab() === 'sap' || isExecutive;
     const rows = this.visibleRows().map((row) => [
@@ -703,9 +848,37 @@ export class MappingTeamsComponent implements OnInit {
       rowsByTab[tab].push({
         id,
         tabType: tab,
-        code: this.valueAsString(item['code']) || this.valueAsString(item['sap_slp_code']),
-        source: this.valueAsString(item['source_label']),
-        assignment,
+        code:
+          tab === 'production'
+            ? this.valueAsString(item['sap_id']) ||
+              this.valueAsString(item['sapId']) ||
+              this.valueAsString(item['code'])
+            : tab === 'assembly'
+              ? this.valueAsString(item['sap_id']) ||
+                this.valueAsString(item['sapId']) ||
+                this.valueAsString(item['code'])
+            : this.valueAsString(item['code']) || this.valueAsString(item['sap_slp_code']),
+        source:
+          tab === 'production'
+            ? this.valueAsString(item['sap_employees']) ||
+              this.valueAsString(item['sapEmployees']) ||
+              this.valueAsString(item['source_label'])
+            : tab === 'assembly'
+              ? this.valueAsString(item['sap_teams']) ||
+                this.valueAsString(item['sapTeams']) ||
+                this.valueAsString(item['sap_team']) ||
+                this.valueAsString(item['source_label'])
+            : this.valueAsString(item['source_label']),
+        assignment:
+          tab === 'production'
+            ? this.valueAsString(item['employees']) ||
+              this.valueAsString(item['employee_names']) ||
+              assignment
+            : tab === 'assembly'
+              ? this.valueAsString(item['employees']) ||
+                this.valueAsString(item['employee_names']) ||
+                assignment
+            : assignment,
         assignmentValue,
         employeeId: employeeId || null,
         ...(tab === 'executive'
@@ -716,10 +889,27 @@ export class MappingTeamsComponent implements OnInit {
           : {}),
         assignmentOptions,
         schemeCode: this.valueAsString(item['scheme_code']) || null,
-        totalSales: this.mapTotalSales(item),
-        affectedSales: this.valueAsNumberOrNull(item['affected_sales']),
+        totalSales:
+          tab === 'assembly'
+            ? this.valueAsNumberOrNull(item['total_delivery']) ??
+              this.valueAsNumberOrNull(item['totalDelivery']) ??
+              this.mapTotalSales(item)
+            : this.mapTotalSales(item),
+        affectedSales:
+          tab === 'assembly'
+            ? this.valueAsNumberOrNull(item['effective_delivery']) ??
+              this.valueAsNumberOrNull(item['effectiveDelivery']) ??
+              this.valueAsNumberOrNull(item['affected_sales'])
+            : this.valueAsNumberOrNull(item['affected_sales']),
         branch,
-        context: this.valueAsString(item['context_label']) || branch,
+        context:
+          tab === 'production'
+            ? this.valueAsString(item['fg_unit']) ||
+              this.valueAsString(item['fgUnit']) ||
+              this.valueAsString(item['fg_units']) ||
+              this.valueAsString(item['context_label']) ||
+              branch
+            : this.valueAsString(item['context_label']) || branch,
         contextLabel: this.valueAsString(item['context_label']),
         effectiveFromValue: this.valueAsString(item['effective_from']),
         effectiveFrom: this.formatEffectiveDate(this.valueAsString(item['effective_from'])),
@@ -913,9 +1103,23 @@ export class MappingTeamsComponent implements OnInit {
     };
   }
 
-  private updateDateRange(tab: 'sap' | 'executive', fromDate: string, toDate: string): void {
-    const fromDateSignal = tab === 'sap' ? this.sapFromDate : this.executiveFromDate;
-    const toDateSignal = tab === 'sap' ? this.sapToDate : this.executiveToDate;
+  private updateDateRange(tab: 'sap' | 'executive' | 'production' | 'assembly', fromDate: string, toDate: string): void {
+    const fromDateSignal =
+      tab === 'sap'
+        ? this.sapFromDate
+        : tab === 'production'
+          ? this.productionFromDate
+          : tab === 'assembly'
+            ? this.assemblyFromDate
+          : this.executiveFromDate;
+    const toDateSignal =
+      tab === 'sap'
+        ? this.sapToDate
+        : tab === 'production'
+          ? this.productionToDate
+          : tab === 'assembly'
+            ? this.assemblyToDate
+          : this.executiveToDate;
     fromDateSignal.set(fromDate);
     toDateSignal.set(toDate);
     this.clearValidationResult();
@@ -978,8 +1182,9 @@ export class MappingTeamsComponent implements OnInit {
       split_percentage: row.splitPercentage,
     };
     if (tabType === 'sap' || tabType === 'executive') {
-      const scheme = this.selectedCommissionScheme();
-      mapping['scheme_code'] = this.selectedCommissionSchemeCode() || null;
+      const schemeCode = this.commissionSchemeCodes()[tabType];
+      const scheme = this.commissionSchemes().find((option) => option.code === schemeCode) ?? null;
+      mapping['scheme_code'] = schemeCode || null;
       mapping['scheme_id'] = scheme?.id ? this.apiIdentifier(scheme.id) : null;
       mapping['rate'] = scheme?.rate ?? null;
       mapping['rate_mode'] = scheme?.rateMode ?? null;

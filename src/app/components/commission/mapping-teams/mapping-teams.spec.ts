@@ -95,7 +95,7 @@ describe('MappingTeamsComponent', () => {
     });
 
     expect(component.commissionSchemes().map((scheme) => scheme.code)).toEqual(['SCH-EXEC-01', 'SCH-SLS-DHA-01']);
-    component.selectedCommissionSchemeCode.set('SCH-EXEC-01');
+    component.commissionSchemeCodes.set({ sap: 'SCH-EXEC-01', executive: '' });
     expect(component.formatAffectedSales(2261925)).toBe('PKR 339,288.75');
     expect(component.tabs.find((tab) => tab.id === 'executive')?.columns).toContain('Affected Sales');
     expect(component.rowsByTab().sap).toEqual([
@@ -148,7 +148,10 @@ describe('MappingTeamsComponent', () => {
     fixture.detectChanges();
     httpMock.expectOne(publicApiUrl('commission-scheme-list')).flush({
       status: true,
-      data: [{ id: 103, code: 'SCH-SLS-DHA-01', rate: 7.5, rate_mode: 'Percentage' }],
+      data: [
+        { id: 103, code: 'SCH-SLS-DHA-01', rate: 7.5, rate_mode: 'Percentage' },
+        { id: 104, code: 'SCH-EXEC-01', rate: 5, rate_mode: 'Percentage' },
+      ],
     });
 
     const savedMappings = {
@@ -181,10 +184,11 @@ describe('MappingTeamsComponent', () => {
     expect(component.rowsByTab().sap[0].affectedSales).toBe(0.24);
 
     component.selectTab('executive');
-    const executiveListRequest = httpMock.expectOne(mappingListUrl('', '', 'executive', 'SCH-SLS-DHA-01'));
-    executiveListRequest.flush({
+    expect(component.selectedCommissionSchemeCode()).toBe('');
+    const executiveListRequest = httpMock.expectOne(mappingListUrl('', '', 'executive'));
+    const executiveMappings = {
       status: true,
-      scheme_code: 'SCH-SLS-DHA-01',
+      scheme_code: 'SCH-EXEC-01',
       data: [
         {
           id: 3,
@@ -201,9 +205,13 @@ describe('MappingTeamsComponent', () => {
         },
       ],
       employees: [],
-    });
+    };
+    executiveListRequest.flush(executiveMappings);
+    component.selectCommissionScheme('SCH-EXEC-01');
+    httpMock.expectOne(mappingListUrl('', '', 'executive', 'SCH-EXEC-01')).flush(executiveMappings);
 
     expect(component.rowsByTab().executive[0].assignedExecutive).toBe('No');
+    component.selectedTab.set('sap');
     expect(
       component.formatAffectedSales(
         component.rowsByTab().sap[0].totalSales,
@@ -211,10 +219,11 @@ describe('MappingTeamsComponent', () => {
         component.rowsByTab().sap[0].schemeCode,
       ),
     ).toBe('PKR 0.24');
+    component.selectedTab.set('executive');
 
     component.saveMappings();
     const saveRequest = httpMock.expectOne(publicApiUrl('commission-mapping-save'));
-    expect(saveRequest.request.body.scheme_code).toBe('SCH-SLS-DHA-01');
+    expect('scheme_code' in saveRequest.request.body).toBe(false);
     expect(saveRequest.request.body.from_date).toBe('2026-11-01');
     expect(saveRequest.request.body.to_date).toBe('2026-12-03');
     const sapMapping = saveRequest.request.body.mappings.find(
@@ -229,19 +238,18 @@ describe('MappingTeamsComponent', () => {
     const executiveMapping = saveRequest.request.body.mappings.find(
       (mapping: Record<string, unknown>) => mapping['tab_type'] === 'executive',
     );
-    expect(executiveMapping?.['scheme_code']).toBe('SCH-SLS-DHA-01');
-    expect(executiveMapping?.['scheme_id']).toBe(103);
-    expect(executiveMapping?.['rate']).toBe(7.5);
+    expect(executiveMapping?.['scheme_code']).toBe('SCH-EXEC-01');
+    expect(executiveMapping?.['scheme_id']).toBe(104);
+    expect(executiveMapping?.['rate']).toBe(5);
     expect(executiveMapping?.['rate_mode']).toBe('Percentage');
     expect(executiveMapping?.['total_sales']).toBe(50);
-    expect(executiveMapping?.['affected_sales']).toBe(3.75);
+    expect(executiveMapping?.['affected_sales']).toBe(2.5);
     expect(executiveMapping?.['assigned_executive']).toBe('No');
     saveRequest.flush({ status: true });
 
+    component.selectedTab.set('executive');
     component.selectCommissionScheme('SCH-SLS-DHA-01');
-    const dropdownRequest = httpMock.expectOne(
-      mappingListUrl('2026-11-01', '2026-12-03', 'executive', 'SCH-SLS-DHA-01'),
-    );
+    const dropdownRequest = httpMock.expectOne(mappingListUrl('', '', 'executive', 'SCH-SLS-DHA-01'));
     dropdownRequest.flush({
       status: true,
       scheme_code: 'SCH-SLS-DHA-01',
@@ -546,7 +554,6 @@ describe('MappingTeamsComponent', () => {
     const request = httpMock.expectOne(publicApiUrl('commission-mapping-save'));
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
-      scheme_code: null,
       from_date: '2026-11-01',
       to_date: '2026-12-03',
       mappings: [
