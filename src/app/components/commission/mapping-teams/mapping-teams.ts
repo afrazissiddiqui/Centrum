@@ -139,10 +139,11 @@ export class MappingTeamsComponent implements OnInit {
   readonly activePayrollSearch = signal('');
   readonly payrollEmployees = signal<MappingEmployeeOption[]>([]);
   readonly commissionSchemes = signal<CommissionSchemeOption[]>([]);
-  readonly commissionSchemeCodes = signal<Record<'sap' | 'executive' | 'production', string>>({
+  readonly commissionSchemeCodes = signal<Record<'sap' | 'executive' | 'production' | 'assembly', string>>({
     sap: '',
     executive: '',
     production: '',
+    assembly: '',
   });
   readonly isLoadingCommissionSchemes = signal(true);
   readonly commissionSchemeLoadError = signal('');
@@ -165,7 +166,7 @@ export class MappingTeamsComponent implements OnInit {
   readonly activeTab = computed(() => this.tabs.find((tab) => tab.id === this.selectedTab()) ?? this.tabs[0]);
   readonly selectedCommissionSchemeCode = computed(() => {
     const tab = this.selectedTab();
-    return tab === 'sap' || tab === 'executive' || tab === 'production'
+    return tab === 'sap' || tab === 'executive' || tab === 'production' || tab === 'assembly'
       ? this.commissionSchemeCodes()[tab]
       : '';
   });
@@ -250,6 +251,7 @@ export class MappingTeamsComponent implements OnInit {
           sap: schemes.some((scheme) => scheme.code === codes.sap) ? codes.sap : '',
           executive: schemes.some((scheme) => scheme.code === codes.executive) ? codes.executive : '',
           production: schemes.some((scheme) => scheme.code === codes.production) ? codes.production : '',
+          assembly: schemes.some((scheme) => scheme.code === codes.assembly) ? codes.assembly : '',
         }));
         this.commissionSchemeLoadError.set('');
         this.isLoadingCommissionSchemes.set(false);
@@ -266,26 +268,31 @@ export class MappingTeamsComponent implements OnInit {
     const tab = this.selectedTab();
     const requestSchemeCode = this.selectedCommissionSchemeCode();
     const params = new URLSearchParams();
-    if (requestSchemeCode) {
-      params.set('scheme_code', requestSchemeCode);
-    }
-    if (tab === 'sap') {
-      params.set('from_date', this.sapFromDate());
-      params.set('to_date', this.sapToDate());
-    } else if (tab === 'executive') {
-      params.set('tab', tab);
-      params.set('from_date', this.executiveFromDate());
-      params.set('to_date', this.executiveToDate());
-    } else if (tab === 'production') {
+    if (tab === 'production') {
       params.set('tab', tab);
       params.set('from_date', this.productionFromDate());
       params.set('to_date', this.productionToDate());
-    } else if (tab === 'assembly') {
-      params.set('tab', tab);
-      params.set('from_date', this.assemblyFromDate());
-      params.set('to_date', this.assemblyToDate());
+      if (requestSchemeCode) {
+        params.set('scheme_code', requestSchemeCode);
+      }
     } else {
-      params.set('tab', tab);
+      if (requestSchemeCode) {
+        params.set('scheme_code', requestSchemeCode);
+      }
+      if (tab === 'sap') {
+        params.set('from_date', this.sapFromDate());
+        params.set('to_date', this.sapToDate());
+      } else if (tab === 'executive') {
+        params.set('tab', tab);
+        params.set('from_date', this.executiveFromDate());
+        params.set('to_date', this.executiveToDate());
+      } else if (tab === 'assembly') {
+        params.set('tab', tab);
+        params.set('from_date', this.assemblyFromDate());
+        params.set('to_date', this.assemblyToDate());
+      } else {
+        params.set('tab', tab);
+      }
     }
     const url = publicApiUrl(`commission-mapping-list?${params.toString()}`);
     this.http.get<unknown>(url).subscribe({
@@ -336,22 +343,6 @@ export class MappingTeamsComponent implements OnInit {
               effectiveTo: this.executiveToDate() ? this.formatEffectiveDate(this.executiveToDate()) : '',
             }));
           }
-          if (tab === 'production') {
-            const productionRows = mapped.rowsByTab.production;
-            if (!this.productionFromDate() && !this.productionToDate()) {
-            this.productionFromDate.set(
-              productionRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '',
-            );
-            this.productionToDate.set(productionRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '');
-            }
-            nextRows.production = productionRows.map((row) => ({
-            ...row,
-            effectiveFromValue: this.productionFromDate(),
-            effectiveFrom: this.formatEffectiveDate(this.productionFromDate()),
-            effectiveToValue: this.productionToDate() || undefined,
-            effectiveTo: this.productionToDate() ? this.formatEffectiveDate(this.productionToDate()) : '',
-            }));
-          }
           if (tab === 'assembly') {
             const assemblyRows = mapped.rowsByTab.assembly;
             if (!this.assemblyFromDate() && !this.assemblyToDate()) {
@@ -366,7 +357,24 @@ export class MappingTeamsComponent implements OnInit {
               effectiveTo: this.assemblyToDate() ? this.formatEffectiveDate(this.assemblyToDate()) : '',
             }));
           }
-          if (tab !== 'sap' && tab !== 'executive') {
+          if (tab === 'production') {
+            const productionRows = mapped.rowsByTab.production;
+            if (!this.productionFromDate() && !this.productionToDate()) {
+              this.productionFromDate.set(
+                productionRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '',
+              );
+              this.productionToDate.set(
+                productionRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '',
+              );
+            }
+            nextRows.production = productionRows.map((row) => ({
+              ...row,
+              effectiveFromValue: this.productionFromDate(),
+              effectiveFrom: this.formatEffectiveDate(this.productionFromDate()),
+              effectiveToValue: this.productionToDate() || undefined,
+              effectiveTo: this.productionToDate() ? this.formatEffectiveDate(this.productionToDate()) : '',
+            }));
+          } else if (tab !== 'sap' && tab !== 'executive') {
             nextRows[tab] = mapped.rowsByTab[tab];
           }
           this.rowsByTab.set(nextRows);
@@ -399,7 +407,7 @@ export class MappingTeamsComponent implements OnInit {
   }
 
   private setCommissionSchemeCode(tab: MappingTabKey, code: string): void {
-    if (tab !== 'sap' && tab !== 'executive' && tab !== 'production') {
+    if (tab !== 'sap' && tab !== 'executive' && tab !== 'production' && tab !== 'assembly') {
       return;
     }
     this.commissionSchemeCodes.update((codes) => ({ ...codes, [tab]: code }));
@@ -527,7 +535,7 @@ export class MappingTeamsComponent implements OnInit {
           ? this.productionToDate()
           : tab === 'assembly'
             ? this.assemblyToDate()
-          : this.executiveToDate();
+            : this.executiveToDate();
     this.updateDateRange(tab, value, toDate && value > toDate ? '' : toDate);
   }
 
@@ -547,7 +555,7 @@ export class MappingTeamsComponent implements OnInit {
           ? this.productionFromDate()
           : tab === 'assembly'
             ? this.assemblyFromDate()
-          : this.executiveFromDate();
+            : this.executiveFromDate();
     this.updateDateRange(tab, fromDate && value < fromDate ? '' : fromDate, value);
   }
 
@@ -697,7 +705,7 @@ export class MappingTeamsComponent implements OnInit {
         row.source,
         row.assignment || 'Unmapped',
         this.formatTotalSales(row.totalSales),
-        this.formatAffectedSales(row.totalSales, row.affectedSales, row.schemeCode),
+        this.formatAssemblyEffectiveDelivery(row.totalSales, row.affectedSales),
         row.effectiveFrom,
         row.effectiveTo ?? '',
         row.status,
@@ -1094,11 +1102,42 @@ export class MappingTeamsComponent implements OnInit {
     return this.formatTotalSales(Number(((totalSales * scheme.rate) / 100).toFixed(2)));
   }
 
+  formatAssemblyEffectiveDelivery(
+    totalDelivery: number | null | undefined,
+    effectiveDelivery?: number | null,
+  ): string {
+    const scheme = this.selectedCommissionScheme();
+    if (!scheme) {
+      return this.formatTotalSales(effectiveDelivery);
+    }
+
+    return this.formatTotalSales(this.calculateEffectiveDelivery(totalDelivery, scheme));
+  }
+
   formatCommission(value: number | string | null | undefined): string {
     if (value === null || value === undefined || value === '') {
       return '–';
     }
     return String(value);
+  }
+
+  formatProductionCommission(
+    fgUnit: string,
+    existingCommission: number | string | null | undefined,
+  ): string {
+    const scheme = this.selectedCommissionScheme();
+    if (!scheme) {
+      return this.formatCommission(existingCommission);
+    }
+
+    const unitCount = this.valueAsNumberOrNull(fgUnit.replace(/,/g, '').trim());
+    if (unitCount === null || scheme.rate === null) {
+      return '–';
+    }
+
+    const commission =
+      scheme.rateMode === 'Fixed amount' ? unitCount * scheme.rate : (unitCount * scheme.rate) / 100;
+    return this.formatTotalSales(Number(commission.toFixed(2)));
   }
 
   private valueAsString(value: unknown): string {
@@ -1107,6 +1146,21 @@ export class MappingTeamsComponent implements OnInit {
 
   private isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
+  private calculateEffectiveDelivery(
+    totalDelivery: number | null | undefined,
+    scheme: CommissionSchemeOption,
+  ): number | null {
+    if (totalDelivery === null || totalDelivery === undefined || scheme.rate === null) {
+      return null;
+    }
+
+    const effectiveDelivery =
+      scheme.rateMode === 'Fixed amount'
+        ? totalDelivery * scheme.rate
+        : (totalDelivery * scheme.rate) / 100;
+    return Number(effectiveDelivery.toFixed(2));
   }
 
   private updateRowAssignment(row: MappingRow, assignment: string): MappingRow {
@@ -1132,7 +1186,11 @@ export class MappingTeamsComponent implements OnInit {
     };
   }
 
-  private updateDateRange(tab: 'sap' | 'executive' | 'production' | 'assembly', fromDate: string, toDate: string): void {
+  private updateDateRange(
+    tab: 'sap' | 'executive' | 'production' | 'assembly',
+    fromDate: string,
+    toDate: string,
+  ): void {
     const fromDateSignal =
       tab === 'sap'
         ? this.sapFromDate
@@ -1140,7 +1198,7 @@ export class MappingTeamsComponent implements OnInit {
           ? this.productionFromDate
           : tab === 'assembly'
             ? this.assemblyFromDate
-          : this.executiveFromDate;
+            : this.executiveFromDate;
     const toDateSignal =
       tab === 'sap'
         ? this.sapToDate
@@ -1148,7 +1206,7 @@ export class MappingTeamsComponent implements OnInit {
           ? this.productionToDate
           : tab === 'assembly'
             ? this.assemblyToDate
-          : this.executiveToDate;
+            : this.executiveToDate;
     fromDateSignal.set(fromDate);
     toDateSignal.set(toDate);
     this.clearValidationResult();
@@ -1225,6 +1283,18 @@ export class MappingTeamsComponent implements OnInit {
         row.totalSales !== undefined
           ? Number(((row.totalSales * scheme.rate) / 100).toFixed(2))
           : null;
+    }
+    if (tabType === 'assembly') {
+      const schemeCode = this.commissionSchemeCodes().assembly;
+      const scheme = this.commissionSchemes().find((option) => option.code === schemeCode) ?? null;
+      mapping['scheme_code'] = schemeCode || null;
+      mapping['scheme_id'] = scheme?.id ? this.apiIdentifier(scheme.id) : null;
+      mapping['rate'] = scheme?.rate ?? null;
+      mapping['rate_mode'] = scheme?.rateMode ?? null;
+      mapping['total_delivery'] = row.totalSales ?? null;
+      mapping['effective_delivery'] = scheme
+        ? this.calculateEffectiveDelivery(row.totalSales, scheme)
+        : (row.affectedSales ?? null);
     }
     if (tabType === 'executive') {
       mapping['assigned_executive'] = row.assignedExecutive ?? (row.assignment ? 'Yes' : 'No');

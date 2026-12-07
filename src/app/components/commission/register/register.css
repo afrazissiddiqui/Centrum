@@ -223,6 +223,44 @@
   margin-bottom: 8px;
 }
 
+.register-section-actions,
+.register-export-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.register-section-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.register-date-field {
+  display: grid;
+  gap: 4px;
+  color: #46566b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.register-date-field input {
+  height: 38px;
+  min-width: 145px;
+  padding: 0 10px;
+  color: #25364b;
+  background: #fff;
+  border: 1px solid #c9d0dc;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.register-date-field input:focus-visible {
+  outline: 3px solid rgba(37, 99, 160, 0.25);
+  outline-offset: 1px;
+  border-color: #9eacbd;
+}
+
 .register-section-heading h2 {
   margin: 0;
   color: #1c2d42;
@@ -542,6 +580,24 @@
   .register-section-heading {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .register-section-actions {
+    width: 100%;
+    align-items: flex-end;
+  }
+
+  .register-date-field {
+    flex: 1;
+  }
+
+  .register-date-field input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .register-export-actions {
+    width: 100%;
   }
 
   .register-table-tools {

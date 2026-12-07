@@ -6,14 +6,23 @@ import { MappingTeamsComponent } from './mapping-teams';
 
 const mappingListUrl = (fromDate = '2026-11-01', toDate = '2026-12-03', tab = 'sap', schemeCode = '') => {
   const params = new URLSearchParams();
-  if (schemeCode) {
-    params.set('scheme_code', schemeCode);
-  }
-  if (tab !== 'sap') {
+  if (tab === 'production') {
     params.set('tab', tab);
+    params.set('from_date', fromDate);
+    params.set('to_date', toDate);
+    if (schemeCode) {
+      params.set('scheme_code', schemeCode);
+    }
+  } else {
+    if (schemeCode) {
+      params.set('scheme_code', schemeCode);
+    }
+    if (tab !== 'sap') {
+      params.set('tab', tab);
+    }
+    params.set('from_date', fromDate);
+    params.set('to_date', toDate);
   }
-  params.set('from_date', fromDate);
-  params.set('to_date', toDate);
   return publicApiUrl(`commission-mapping-list?${params.toString()}`);
 };
 
@@ -95,7 +104,7 @@ describe('MappingTeamsComponent', () => {
     });
 
     expect(component.commissionSchemes().map((scheme) => scheme.code)).toEqual(['SCH-EXEC-01', 'SCH-SLS-DHA-01']);
-    component.commissionSchemeCodes.set({ sap: 'SCH-EXEC-01', executive: '', production: '' });
+    component.commissionSchemeCodes.set({ sap: 'SCH-EXEC-01', executive: '', production: '', assembly: '' });
     expect(component.formatAffectedSales(2261925)).toBe('PKR 339,288.75');
     expect(component.tabs.find((tab) => tab.id === 'executive')?.columns).toContain('Affected Sales');
     expect(component.rowsByTab().sap).toEqual([
@@ -519,6 +528,184 @@ describe('MappingTeamsComponent', () => {
       employees: [],
     });
     expect(component.rowsByTab().sap[0].effectiveToValue).toBe('2026-12-10');
+  });
+
+  it('searches and selects an Application Form employee for a production allocation', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
+    httpMock.expectOne(mappingListUrl()).flush({ status: true, data: [], employees: [] });
+
+    component.selectTab('production');
+    httpMock.expectOne(mappingListUrl('', '', 'production')).flush({
+      status: true,
+      data: [
+        {
+          id: 12,
+          tab_type: 'production',
+          sap_id: 'SAP-12',
+          sap_employees: 'Production Staff',
+          branch: 'DHA',
+        },
+      ],
+      employees: [{ id: 1004, code: 'EMP-1004', name: 'Ali Raza', branch_name: 'DHA' }],
+    });
+    fixture.detectChanges();
+
+    const employeeInput: HTMLInputElement | null = fixture.nativeElement.querySelector(
+      'input[aria-label="Employee for SAP-12"]',
+    );
+    expect(employeeInput).not.toBeNull();
+
+    component.updateAssignment('12', 'Ali');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.mapping-search-option')?.textContent).toContain(
+      'EMP-1004 · Ali Raza',
+    );
+
+    component.selectPayrollEmployee('12', component.filteredPayrollEmployees(component.rowsByTab().production[0])[0]);
+    expect(component.rowsByTab().production[0].assignment).toBe('EMP-1004 · Ali Raza');
+    expect(component.rowsByTab().production[0].employeeId).toBe('1004');
+    expect(component.rowsByTab().production[0].assignmentValue).toBe('EMP-1004');
+  });
+
+  it('calculates production commission using fixed and percentage scheme rates', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    component.selectedTab.set('production');
+    component.commissionSchemes.set([
+      { id: '1', code: 'SCH-PRD-ALL-01', rate: 5, rateMode: 'Fixed amount' },
+      { id: '2', code: 'SCH-SLS-01', rate: 15, rateMode: 'Percentage' },
+    ]);
+
+    component.commissionSchemeCodes.update((codes) => ({ ...codes, production: 'SCH-PRD-ALL-01' }));
+    expect(component.formatProductionCommission('147', null)).toBe('PKR 735.00');
+
+    component.commissionSchemeCodes.update((codes) => ({ ...codes, production: 'SCH-SLS-01' }));
+    expect(component.formatProductionCommission('147', null)).toBe('PKR 22.05');
+  });
+
+  it('calculates and saves Assembly effective delivery using the selected scheme rate', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    httpMock.expectOne(publicApiUrl('commission-scheme-list')).flush({
+      status: true,
+      data: [{ id: 105, code: 'SCH-ASSEMBLY-01', rate: 12.5, rate_mode: 'Percentage' }],
+    });
+    httpMock.expectOne(mappingListUrl()).flush({ status: true, data: [], employees: [] });
+
+    component.selectTab('assembly');
+    const assemblyRows = {
+      status: true,
+      data: [
+        {
+          id: 20,
+          tab_type: 'assembly',
+          sap_id: 'SAP-20',
+          sap_teams: 'Assembly Team A',
+          total_delivery: 200,
+          effective_delivery: 999,
+        },
+      ],
+      employees: [],
+    };
+    httpMock.expectOne(mappingListUrl('', '', 'assembly')).flush(assemblyRows);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('select[aria-label="Commission Scheme Setup"]'),
+    ).not.toBeNull();
+    component.selectCommissionScheme('SCH-ASSEMBLY-01');
+    httpMock
+      .expectOne(mappingListUrl('', '', 'assembly', 'SCH-ASSEMBLY-01'))
+      .flush(assemblyRows);
+    fixture.detectChanges();
+
+    const deliveryCells: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll(
+      'tbody tr td.numeric-cell',
+    );
+    expect(deliveryCells[0].textContent?.trim()).toBe('PKR 200.00');
+    expect(deliveryCells[1].textContent?.trim()).toBe('PKR 25.00');
+
+    component.saveMappings();
+    const saveRequest = httpMock.expectOne(publicApiUrl('commission-mapping-save'));
+    const assemblyMapping = saveRequest.request.body.mappings.find(
+      (mapping: Record<string, unknown>) => mapping['tab_type'] === 'assembly',
+    );
+    expect(assemblyMapping?.['scheme_code']).toBe('SCH-ASSEMBLY-01');
+    expect(assemblyMapping?.['scheme_id']).toBe(105);
+    expect(assemblyMapping?.['total_delivery']).toBe(200);
+    expect(assemblyMapping?.['effective_delivery']).toBe(25);
+    saveRequest.flush({ status: true });
+  });
+
+  it('applies the selected production date range to every employee and saves it', () => {
+    const fixture = TestBed.createComponent(MappingTeamsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    flushCommissionSchemes(httpMock);
+    httpMock.expectOne(mappingListUrl()).flush({ status: true, data: [], employees: [] });
+
+    component.selectTab('production');
+    const productionResponse = {
+      status: true,
+      data: [
+        {
+          id: 12,
+          tab_type: 'production',
+          sap_id: 'SAP-12',
+          branch: 'DHA',
+          effective_from: '2026-11-01',
+          effective_to: '2026-11-30',
+        },
+        {
+          id: 13,
+          tab_type: 'production',
+          sap_id: 'SAP-13',
+          branch: 'DHA',
+          effective_from: '2026-10-01',
+          effective_to: '2026-10-31',
+        },
+      ],
+      employees: [],
+    };
+    httpMock.expectOne(mappingListUrl('', '', 'production')).flush(productionResponse);
+
+    component.selectCommissionScheme('SCH-PRD-ALL-01');
+    httpMock
+      .expectOne(mappingListUrl('2026-11-01', '2026-11-30', 'production', 'SCH-PRD-ALL-01'))
+      .flush(productionResponse);
+
+    component.setActiveFromDate('2026-11-05');
+    httpMock
+      .expectOne(mappingListUrl('2026-11-05', '2026-11-30', 'production'))
+      .flush(productionResponse);
+    component.setActiveToDate('2026-12-01');
+    httpMock
+      .expectOne(mappingListUrl('2026-11-05', '2026-12-01', 'production'))
+      .flush(productionResponse);
+    expect(component.rowsByTab().production.map((row) => [row.effectiveFromValue, row.effectiveToValue])).toEqual([
+      ['2026-11-05', '2026-12-01'],
+      ['2026-11-05', '2026-12-01'],
+    ]);
+
+    component.saveMappings();
+    const request = httpMock.expectOne(publicApiUrl('commission-mapping-save'));
+    expect(request.request.body.from_date).toBe('2026-11-05');
+    expect(request.request.body.to_date).toBe('2026-12-01');
+    expect(
+      request.request.body.mappings.map((mapping: Record<string, unknown>) => [
+        mapping['effective_from'],
+        mapping['effective_to'],
+      ]),
+    ).toEqual([
+      ['2026-11-05', '2026-12-01'],
+      ['2026-11-05', '2026-12-01'],
+    ]);
+    request.flush({ status: true });
   });
 
   it('posts mapping edits with the selected payroll employee id', () => {

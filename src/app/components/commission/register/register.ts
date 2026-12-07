@@ -56,6 +56,20 @@ interface PayrollPayableRecord {
 
 const COMMISSION_REGISTER_PERIOD = '2026-11';
 
+function monthDateRange(period: string): { fromDate: string; toDate: string } {
+  const match = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!match) {
+    return { fromDate: '', toDate: '' };
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    fromDate: `${period}-01`,
+    toDate: `${period}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
 @Component({
   selector: 'app-commission-register',
   standalone: true,
@@ -71,6 +85,8 @@ export class CommissionRegisterComponent implements OnInit {
   private detailsRequestVersion = 0;
 
   readonly period = signal(COMMISSION_REGISTER_PERIOD);
+  readonly fromDate = signal(monthDateRange(COMMISSION_REGISTER_PERIOD).fromDate);
+  readonly toDate = signal(monthDateRange(COMMISSION_REGISTER_PERIOD).toDate);
   readonly employees = signal<CommissionEmployeeRecord[]>([]);
   readonly summary = signal<CommissionRegisterSummary | null>(null);
   readonly payableRecords = signal<PayrollPayableRecord[]>([]);
@@ -193,6 +209,9 @@ export class CommissionRegisterComponent implements OnInit {
     }
 
     this.period.set(value);
+    const dateRange = monthDateRange(value);
+    this.fromDate.set(dateRange.fromDate);
+    this.toDate.set(dateRange.toDate);
     this.employees.set([]);
     this.summary.set(null);
     this.branches.set([]);
@@ -205,9 +224,30 @@ export class CommissionRegisterComponent implements OnInit {
     this.loadPayableCommissions();
   }
 
-  selectEmployee(record: CommissionEmployeeRecord): void {
+  setFromDate(value: string): void {
+    if (!value) {
+      return;
+    }
+    const toDate = this.toDate();
+    this.fromDate.set(toDate && value > toDate ? '' : value);
+    this.reloadForDateRange();
+  }
+
+  setToDate(value: string): void {
+    if (!value) {
+      return;
+    }
+    const fromDate = this.fromDate();
+    this.toDate.set(fromDate && value < fromDate ? '' : value);
+    this.reloadForDateRange();
+  }
+
+  selectEmployee(record: CommissionEmployeeRecord, scrollToDrillDown = false): void {
     this.selectedEmployeeId.set(record.id);
     this.loadEmployeeDetails(record);
+    if (scrollToDrillDown) {
+      this.scrollToDocumentDrillDown();
+    }
   }
 
   employeeTotal(record: CommissionEmployeeRecord): number {
@@ -240,12 +280,16 @@ export class CommissionRegisterComponent implements OnInit {
   private loadRegister(): void {
     const requestVersion = ++this.registerRequestVersion;
     const period = this.period();
+    const fromDate = this.fromDate();
+    const toDate = this.toDate();
     this.isLoading.set(true);
     this.loadError.set('');
     const url = publicApiUrl(
       `commission-register-list?period=${encodeURIComponent(period)}` +
         `&branch=${encodeURIComponent(this.selectedBranch())}` +
-        `&status=${encodeURIComponent(this.statusFilter())}`,
+        `&status=${encodeURIComponent(this.statusFilter())}` +
+        `&from_date=${encodeURIComponent(fromDate)}` +
+        `&to_date=${encodeURIComponent(toDate)}`,
     );
     this.http.get<unknown>(url).subscribe({
       next: (response) => {
@@ -278,11 +322,14 @@ export class CommissionRegisterComponent implements OnInit {
 
   private loadEmployeeDetails(record: CommissionEmployeeRecord): void {
     const requestVersion = ++this.detailsRequestVersion;
+    const fromDate = this.fromDate();
+    const toDate = this.toDate();
     this.selectedDetails.set([]);
     this.detailError.set('');
     this.isLoadingDetails.set(true);
     const url = publicApiUrl(
-      `commission-register-detail/${encodeURIComponent(record.id)}?period=${encodeURIComponent(this.period())}`,
+      `commission-register-detail/${encodeURIComponent(record.id)}?period=${encodeURIComponent(this.period())}` +
+        `&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
     );
     this.http.get<unknown>(url).subscribe({
       next: (response) => {
@@ -312,10 +359,13 @@ export class CommissionRegisterComponent implements OnInit {
   private loadPayableCommissions(): void {
     const requestVersion = ++this.payableRequestVersion;
     const period = this.period();
+    const fromDate = this.fromDate();
+    const toDate = this.toDate();
     this.isLoadingPayables.set(true);
     this.payableError.set('');
     const url = publicApiUrl(
-      `commission-payable-for-payroll?period=${encodeURIComponent(period)}`,
+      `commission-payable-for-payroll?period=${encodeURIComponent(period)}` +
+        `&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
     );
     this.http.get<unknown>(url).subscribe({
       next: (response) => {
@@ -359,6 +409,31 @@ export class CommissionRegisterComponent implements OnInit {
     if (nextEmployee.id !== currentId) {
       this.selectEmployee(nextEmployee);
     }
+  }
+
+  private reloadForDateRange(): void {
+    this.loadRegister();
+    this.loadPayableCommissions();
+    const employee = this.selectedEmployee();
+    if (employee) {
+      this.loadEmployeeDetails(employee);
+    }
+  }
+
+  private scrollToDocumentDrillDown(): void {
+    window.setTimeout(() => {
+      const panel = document.getElementById('commission-document-drilldown');
+      const heading = document.getElementById('drilldown-title');
+      if (panel && typeof panel.scrollIntoView === 'function') {
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      if (heading) {
+        heading.setAttribute('tabindex', '-1');
+        if (typeof heading.focus === 'function') {
+          heading.focus({ preventScroll: true });
+        }
+      }
+    });
   }
 
   private mapRegisterListResponse(response: unknown): {

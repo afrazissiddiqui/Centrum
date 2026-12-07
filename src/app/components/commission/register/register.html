@@ -73,15 +73,37 @@
   <section class="register-content" aria-labelledby="register-title">
     <div class="register-section-heading">
       <h2 id="register-title">Employee-wise commission register</h2>
-      <div class="register-export-actions">
-        <button type="button" class="button button--secondary" (click)="exportExcel()">
-          <ui5-icon name="table-view" aria-hidden="true"></ui5-icon>
-          Export Excel
-        </button>
-        <button type="button" class="button button--secondary" (click)="exportPdf()">
-          <ui5-icon name="form" aria-hidden="true"></ui5-icon>
-          Export PDF
-        </button>
+      <div class="register-section-actions">
+        <label class="register-date-field">
+          <span>From Date</span>
+          <input
+            type="date"
+            aria-label="From Date"
+            [ngModel]="fromDate()"
+            [max]="toDate() || null"
+            (ngModelChange)="setFromDate($event)"
+          />
+        </label>
+        <label class="register-date-field">
+          <span>To Date</span>
+          <input
+            type="date"
+            aria-label="To Date"
+            [ngModel]="toDate()"
+            [min]="fromDate() || null"
+            (ngModelChange)="setToDate($event)"
+          />
+        </label>
+        <div class="register-export-actions">
+          <button type="button" class="button button--secondary" (click)="exportExcel()">
+            <ui5-icon name="table-view" aria-hidden="true"></ui5-icon>
+            Export Excel
+          </button>
+          <button type="button" class="button button--secondary" (click)="exportPdf()">
+            <ui5-icon name="form" aria-hidden="true"></ui5-icon>
+            Export PDF
+          </button>
+        </div>
       </div>
     </div>
 
@@ -137,9 +159,9 @@
                   tabindex="0"
                   [class.is-selected]="selectedEmployee()?.id === record.id"
                   [attr.aria-label]="'View SAP document details for ' + record.employee"
-                  (click)="selectEmployee(record)"
-                  (keydown.enter)="selectEmployee(record)"
-                  (keydown.space)="selectEmployee(record); $event.preventDefault()"
+                  (click)="selectEmployee(record, true)"
+                  (keydown.enter)="selectEmployee(record, true)"
+                  (keydown.space)="selectEmployee(record, true); $event.preventDefault()"
                 >
                   <td class="employee-name">{{ record.employee }}</td>
                   <td class="numeric-cell">{{ formatPkr(record.sales) }}</td>
@@ -154,6 +176,8 @@
                       [attr.aria-label]="'Status for ' + record.employee"
                       [ngModel]="record.status"
                       (ngModelChange)="setEmployeeStatus(record, $event)"
+                      (click)="$event.stopPropagation()"
+                      (keydown)="$event.stopPropagation()"
                     >
                       <option *ngFor="let status of statusOptions" [value]="status">{{ status }}</option>
                     </select>
@@ -185,7 +209,7 @@
   </section>
 
   @if (selectedEmployee(); as employee) {
-    <section class="document-panel" aria-labelledby="drilldown-title">
+    <section id="commission-document-drilldown" class="document-panel" aria-labelledby="drilldown-title">
       <div class="document-heading">
         <h2 id="drilldown-title">Document Drill-down: {{ employee.employee }}</h2>
         <span>SAP DocEntry + LineNum audit</span>

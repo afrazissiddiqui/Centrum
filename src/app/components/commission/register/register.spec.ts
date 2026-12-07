@@ -8,14 +8,26 @@ const registerListUrl = (
   period = '2026-11',
   branch = 'All Branches',
   status = 'All Statuses',
+  fromDate = '2026-11-01',
+  toDate = '2026-11-30',
 ) =>
   publicApiUrl(
     `commission-register-list?period=${encodeURIComponent(period)}` +
-      `&branch=${encodeURIComponent(branch)}&status=${encodeURIComponent(status)}`,
+      `&branch=${encodeURIComponent(branch)}&status=${encodeURIComponent(status)}` +
+      `&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
   );
 
-const payableListUrl = (period = '2026-11') =>
-  publicApiUrl(`commission-payable-for-payroll?period=${encodeURIComponent(period)}`);
+const detailUrl = (employeeId: number | string, period = '2026-11', fromDate = '2026-11-01', toDate = '2026-11-30') =>
+  publicApiUrl(
+    `commission-register-detail/${encodeURIComponent(String(employeeId))}?period=${encodeURIComponent(period)}` +
+      `&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+  );
+
+const payableListUrl = (period = '2026-11', fromDate = '2026-11-01', toDate = '2026-11-30') =>
+  publicApiUrl(
+    `commission-payable-for-payroll?period=${encodeURIComponent(period)}` +
+      `&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+  );
 
 describe('CommissionRegisterComponent', () => {
   let httpMock: HttpTestingController;
@@ -82,9 +94,7 @@ describe('CommissionRegisterComponent', () => {
       },
     });
 
-    const detailRequest = httpMock.expectOne(
-      publicApiUrl('commission-register-detail/5?period=2026-11'),
-    );
+    const detailRequest = httpMock.expectOne(detailUrl(5));
     expect(detailRequest.request.method).toBe('GET');
     detailRequest.flush({
       status: true,
@@ -144,9 +154,7 @@ describe('CommissionRegisterComponent', () => {
     component.setEmployeeStatus(component.employees()[1], 'Pending');
 
     component.setStatusFilter('Pending');
-    const nextDetailRequest = httpMock.expectOne(
-      publicApiUrl('commission-register-detail/9?period=2026-11'),
-    );
+    const nextDetailRequest = httpMock.expectOne(detailUrl(9));
     nextDetailRequest.flush({
       status: true,
       data: [],
@@ -195,14 +203,12 @@ describe('CommissionRegisterComponent', () => {
         },
       ],
     });
-    httpMock.expectOne(
-      publicApiUrl('commission-register-detail/5?period=2026-11'),
-    ).flush({ status: true, data: [] });
+    httpMock.expectOne(detailUrl(5)).flush({ status: true, data: [] });
     httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
 
     component.setPeriod('2026-10');
 
-    httpMock.expectOne(registerListUrl('2026-10')).flush({
+    httpMock.expectOne(registerListUrl('2026-10', 'All Branches', 'All Statuses', '2026-10-01', '2026-10-31')).flush({
       status: true,
       period: '2026-10',
       data: [
@@ -220,10 +226,8 @@ describe('CommissionRegisterComponent', () => {
         },
       ],
     });
-    httpMock.expectOne(
-      publicApiUrl('commission-register-detail/5?period=2026-10'),
-    ).flush({ status: true, data: [] });
-    httpMock.expectOne(payableListUrl('2026-10')).flush({ status: true, data: [] });
+    httpMock.expectOne(detailUrl(5, '2026-10', '2026-10-01', '2026-10-31')).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl('2026-10', '2026-10-01', '2026-10-31')).flush({ status: true, data: [] });
 
     expect(component.period()).toBe('2026-10');
     expect(component.registerTotal()).toBe(1000);

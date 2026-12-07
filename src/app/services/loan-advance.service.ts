@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of, switchMap, tap, throwError } from 'rxjs';
-import { apiUrl } from '../config/api.config';
+import { apiUrl, publicApiUrl } from '../config/api.config';
 import { AuthService } from './auth.service';
 import { filterRecordsBySessionBranches } from '../utils/branch-filter.util';
 
@@ -142,7 +142,7 @@ export interface LoanAdvanceResponse {
   data?: Record<string, unknown>;
 }
 
-const LOAN_ADVANCE_LIST_URL = apiUrl('loan-advance-list');
+const LOAN_ADVANCE_LIST_URL = publicApiUrl('loan-advance-list');
 const LOAN_ADVANCE_ADD_URL = apiUrl('loan-advance-add');
 const LOAN_ADVANCE_UPDATE_URL = apiUrl('loan-advance-update');
 const LOAN_ADVANCE_DETAIL_URL = apiUrl('loan-advance-detail');
