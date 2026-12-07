@@ -51,7 +51,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     ).subscribe((value) => (result.hours = value));
 
     const request = httpMock.expectOne((req) => req.urlWithParams.includes('card_no=00004023'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('from_date')).toBe('2026-09-29');
     expect(requestParams.get('to_date')).toBe('2026-09-29');
     expect(request.request.headers.has('X-API-Key')).toBe(true);
@@ -68,7 +68,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     ).subscribe((value) => (dailyHours = value));
 
     const request = httpMock.expectOne((req) => req.urlWithParams.includes('card_no=00004023'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('from_date')).toBe('2026-09-01');
     expect(requestParams.get('to_date')).toBe('2026-09-30');
     expect(request.request.headers.has('X-API-Key')).toBe(true);
@@ -105,8 +105,10 @@ describe('AttendanceManagementService calculated working hours', () => {
       result = record;
     });
 
-    const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const request = httpMock.expectOne(
+      (req) => req.urlWithParams.split('?')[0] === '/ahcp-api/api/attendance-raw-punch-list',
+    );
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('date')).toBe('2026-10-16');
     expect(requestParams.get('card_no')).toBe('00001161');
     expect(requestParams.has('per_page')).toBe(false);
@@ -133,7 +135,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     });
 
     const firstPage = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
-    const firstParams = new URL(firstPage.request.urlWithParams).searchParams;
+    const firstParams = new URLSearchParams(firstPage.request.urlWithParams.split('?')[1]);
     expect(firstParams.get('date')).toBe('2026-10-16');
     expect(firstParams.has('per_page')).toBe(false);
     expect(firstParams.has('page')).toBe(false);
@@ -203,7 +205,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     });
 
     const request = httpMock.expectOne(
-      'http://alhafiz.vdc.services:8084/ahcp/public/api/attendance-raw-punch-update/00000003',
+      '/ahcp-api/api/attendance-raw-punch-update/00000003',
     );
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual(payload);
@@ -257,7 +259,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     });
 
     const request = httpMock.expectOne((req) => req.urlWithParams.includes('from_date=2026-10-01'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('to_date')).toBe('2026-10-31');
     request.flush(JSON.stringify({
       data: [{
@@ -355,7 +357,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     });
 
     const request = httpMock.expectOne((req) => req.urlWithParams.includes('card_no=00001161'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('from_date')).toBe('2026-01-01');
     expect(requestParams.get('to_date')).toBe('2026-10-16');
     request.flush(JSON.stringify({
@@ -395,7 +397,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     }).subscribe(() => (loaded = true));
 
     const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('from_date')).toBe('2026-09-01');
     expect(requestParams.get('to_date')).toBe('2026-10-30');
     expect(requestParams.get('card_no')).toBe('00001161');
@@ -463,7 +465,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     }).subscribe();
 
     const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('card_no')).toBe('00000076');
     request.flush(JSON.stringify({
       success: true,
@@ -529,7 +531,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     }).subscribe();
 
     const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('card_no')).toBe('00000115');
     request.flush(JSON.stringify({ data: [] }));
 
@@ -564,7 +566,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     }).subscribe();
 
     const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
-    expect(new URL(request.request.urlWithParams).searchParams.get('card_no')).toBe('00001161');
+    expect(new URLSearchParams(request.request.urlWithParams.split('?')[1]).get('card_no')).toBe('00001161');
     request.flush(JSON.stringify({
       data: [
         {
@@ -594,7 +596,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     }).subscribe(() => (loaded = true));
 
     const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
-    const requestParams = new URL(request.request.urlWithParams).searchParams;
+    const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('from_date')).toBe('2026-09-01');
     expect(requestParams.get('to_date')).toBe('2026-10-31');
     expect(requestParams.has('per_page')).toBe(false);
