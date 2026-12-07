@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, last, map, of, retry, switchMap, throwError, timer } from 'rxjs';
-import { AHCP_API_BASE_URL, apiUrl, BIOMETRICS_API_BASE_URL, BIOMETRICS_API_KEY } from '../config/api.config';
+import { BIOMETRICS_API_BASE_URL, BIOMETRICS_API_KEY, publicApiUrl } from '../config/api.config';
 import { ApplicationFormRecord, ApplicationFormService } from './application-form.service';
 
 export type AttendanceQueryMode = 'today' | 'date' | 'dateRange';
@@ -654,7 +654,7 @@ export class AttendanceManagementService {
     payload: AttendanceRawPunchUpdatePayload,
   ): Observable<unknown> {
     return this.http.put(
-      `${apiUrl('attendance-raw-punch-update', AHCP_API_BASE_URL)}/${encodeURIComponent(String(id))}`,
+      `${publicApiUrl('attendance-raw-punch-update')}/${encodeURIComponent(String(id))}`,
       payload,
     );
   }
@@ -689,7 +689,7 @@ export class AttendanceManagementService {
     }
 
     return this.http
-      .get(`${apiUrl('attendance-raw-punch-list', AHCP_API_BASE_URL)}?${params.toString()}`, { responseType: 'text' })
+      .get(`${publicApiUrl('attendance-raw-punch-list')}?${params.toString()}`, { responseType: 'text' })
       .pipe(
         retry({
           count: ATTENDANCE_RATE_LIMIT_RETRIES,

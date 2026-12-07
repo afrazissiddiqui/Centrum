@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { BrowserDynamicTestingModule, platformBrowserDynamicTesting } from '@angular/platform-browser-dynamic/testing';
 import { of } from 'rxjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { publicApiUrl } from '../config/api.config';
 import { ApplicationFormDetail, ApplicationFormRecord, ApplicationFormService } from './application-form.service';
 import {
   AttendanceDailyRecord,
@@ -106,7 +107,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     });
 
     const request = httpMock.expectOne(
-      (req) => req.urlWithParams.split('?')[0] === '/ahcp-api/api/attendance-raw-punch-list',
+      (req) => req.urlWithParams.split('?')[0] === publicApiUrl('attendance-raw-punch-list'),
     );
     const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('date')).toBe('2026-10-16');
@@ -204,9 +205,7 @@ describe('AttendanceManagementService calculated working hours', () => {
       updated = true;
     });
 
-    const request = httpMock.expectOne(
-      '/ahcp-api/api/attendance-raw-punch-update/00000003',
-    );
+    const request = httpMock.expectOne(publicApiUrl('attendance-raw-punch-update/00000003'));
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual(payload);
     request.flush({ message: 'updated' });
