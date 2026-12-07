@@ -455,6 +455,28 @@ describe('computeGrossSalaryPayable', () => {
       }),
     ).toBe(1250);
   });
+
+  it('includes commission in payable earnings', () => {
+    expect(
+      computeGrossSalaryPayable({
+        grossSalaryInBank: 1000,
+        childBenefits: 0,
+        commission: 300,
+        fuelAllowance: 0,
+        mobileAllowance: 0,
+        carAllowance: 0,
+        otherAllowances: 0,
+        bonus: 0,
+        overtime: 0,
+        arrears: 0,
+        providentFund: 0,
+        eobiEmployee: 0,
+        loanDeduction: 0,
+        advanceDeduction: 0,
+        lateAttendanceDeduction: 0,
+      }),
+    ).toBe(1300);
+  });
 });
 
 describe('computePayableAmount', () => {

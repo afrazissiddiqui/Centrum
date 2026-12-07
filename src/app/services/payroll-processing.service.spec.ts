@@ -61,6 +61,7 @@ describe('PayrollProcessingService', () => {
         deductions: 0,
         balance: 50000,
         childBenefits: 0,
+        commission: 0,
         netPaid: 50000,
         counting: 50000,
         grossSalaryInCash: 0,
