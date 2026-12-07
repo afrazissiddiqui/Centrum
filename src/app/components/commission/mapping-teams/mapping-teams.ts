@@ -265,11 +265,11 @@ export class MappingTeamsComponent implements OnInit {
 
   private loadMappings(onComplete?: (loaded: boolean) => void, restoreSelectedScheme = false): void {
     this.isLoading.set(true);
-    const tab = this.selectedTab();
+    const activeTab = this.selectedTab();
     const requestSchemeCode = this.selectedCommissionSchemeCode();
     const params = new URLSearchParams();
-    if (tab === 'production') {
-      params.set('tab', tab);
+    params.set('tab', activeTab);
+    if (activeTab === 'production') {
       params.set('from_date', this.productionFromDate());
       params.set('to_date', this.productionToDate());
       if (requestSchemeCode) {
@@ -279,30 +279,26 @@ export class MappingTeamsComponent implements OnInit {
       if (requestSchemeCode) {
         params.set('scheme_code', requestSchemeCode);
       }
-      if (tab === 'sap') {
+      if (activeTab === 'sap') {
         params.set('from_date', this.sapFromDate());
         params.set('to_date', this.sapToDate());
-      } else if (tab === 'executive') {
-        params.set('tab', tab);
+      } else if (activeTab === 'executive') {
         params.set('from_date', this.executiveFromDate());
         params.set('to_date', this.executiveToDate());
-      } else if (tab === 'assembly') {
-        params.set('tab', tab);
+      } else if (activeTab === 'assembly') {
         params.set('from_date', this.assemblyFromDate());
         params.set('to_date', this.assemblyToDate());
-      } else {
-        params.set('tab', tab);
       }
     }
     const url = publicApiUrl(`commission-mapping-list?${params.toString()}`);
     this.http.get<unknown>(url).subscribe({
       next: (response) => {
-        const mapped = this.mapMappingListResponse(response);
+        const mapped = this.mapMappingListResponse(response, activeTab);
         if (mapped === null) {
           this.loadError.set('Mappings could not be loaded. The API response was invalid.');
         } else {
           if (restoreSelectedScheme && mapped.schemeCode) {
-            this.setCommissionSchemeCode(tab, mapped.schemeCode);
+            this.setCommissionSchemeCode(activeTab, mapped.schemeCode);
             if (mapped.schemeCode !== requestSchemeCode) {
               this.loadMappings(onComplete);
               return;
@@ -310,12 +306,12 @@ export class MappingTeamsComponent implements OnInit {
           }
           const existingRows = this.rowsByTab();
           const nextRows = { ...existingRows };
-          if (tab === 'executive' || mapped.rowsByTab.executive.length > 0) {
+          if (activeTab === 'executive' || mapped.rowsByTab.executive.length > 0) {
             this.executiveSalesByBranch = new Map(
               mapped.rowsByTab.executive.filter((row) => row.branch).map((row) => [row.branch, row.totalSales ?? null]),
             );
           }
-          if (tab === 'sap') {
+          if (activeTab === 'sap') {
             nextRows.sap = mapped.rowsByTab.sap.map((row) => ({
               ...row,
               effectiveFromValue: this.sapFromDate(),
@@ -324,12 +320,12 @@ export class MappingTeamsComponent implements OnInit {
               effectiveTo: this.sapToDate() ? this.formatEffectiveDate(this.sapToDate()) : '',
             }));
           }
-          if (tab === 'executive' || mapped.rowsByTab.executive.length > 0) {
+          if (activeTab === 'executive' || mapped.rowsByTab.executive.length > 0) {
             const executiveRows = mapped.rowsByTab.executive;
             if (!this.hasInitializedExecutiveDateRange) {
               const fromDate = executiveRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '';
               const toDate = executiveRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '';
-              if (tab === 'executive' || fromDate || toDate) {
+              if (activeTab === 'executive' || fromDate || toDate) {
                 this.executiveFromDate.set(fromDate);
                 this.executiveToDate.set(toDate);
                 this.hasInitializedExecutiveDateRange = true;
@@ -343,7 +339,7 @@ export class MappingTeamsComponent implements OnInit {
               effectiveTo: this.executiveToDate() ? this.formatEffectiveDate(this.executiveToDate()) : '',
             }));
           }
-          if (tab === 'assembly') {
+          if (activeTab === 'assembly') {
             const assemblyRows = mapped.rowsByTab.assembly;
             if (!this.assemblyFromDate() && !this.assemblyToDate()) {
               this.assemblyFromDate.set(assemblyRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '');
@@ -357,7 +353,7 @@ export class MappingTeamsComponent implements OnInit {
               effectiveTo: this.assemblyToDate() ? this.formatEffectiveDate(this.assemblyToDate()) : '',
             }));
           }
-          if (tab === 'production') {
+          if (activeTab === 'production') {
             const productionRows = mapped.rowsByTab.production;
             if (!this.productionFromDate() && !this.productionToDate()) {
               this.productionFromDate.set(
@@ -374,8 +370,8 @@ export class MappingTeamsComponent implements OnInit {
               effectiveToValue: this.productionToDate() || undefined,
               effectiveTo: this.productionToDate() ? this.formatEffectiveDate(this.productionToDate()) : '',
             }));
-          } else if (tab !== 'sap' && tab !== 'executive') {
-            nextRows[tab] = mapped.rowsByTab[tab];
+          } else if (activeTab !== 'sap' && activeTab !== 'executive') {
+            nextRows[activeTab] = mapped.rowsByTab[activeTab];
           }
           this.rowsByTab.set(nextRows);
           this.payrollEmployees.set(mapped.payrollEmployees);
@@ -398,7 +394,7 @@ export class MappingTeamsComponent implements OnInit {
     this.activePayrollSearch.set('');
     this.notice.set('');
     this.clearValidationResult();
-    this.loadMappings();
+    this.loadMappings(undefined, true);
   }
 
   selectCommissionScheme(code: string): void {
@@ -771,7 +767,7 @@ export class MappingTeamsComponent implements OnInit {
     URL.revokeObjectURL(url);
   }
 
-  private mapMappingListResponse(response: unknown): {
+  private mapMappingListResponse(response: unknown, activeTab: MappingTabKey): {
     rowsByTab: Record<MappingTabKey, MappingRow[]>;
     payrollEmployees: MappingEmployeeOption[];
     branches: string[];
@@ -992,13 +988,7 @@ export class MappingTeamsComponent implements OnInit {
       rowsByTab,
       payrollEmployees,
       branches: [...branches].sort((a, b) => a.localeCompare(b)),
-      schemeCode:
-        this.valueAsString(response['scheme_code']) ||
-        this.valueAsString(
-          (response['data'] as Record<string, unknown>[]).find((item) => this.valueAsString(item['scheme_code']))?.[
-            'scheme_code'
-          ],
-        ),
+      schemeCode: this.valueAsString(rowsByTab[activeTab].find((row) => row.schemeCode)?.schemeCode),
     };
   }
 

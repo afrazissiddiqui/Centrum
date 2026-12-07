@@ -114,6 +114,7 @@ export interface PayrollProcessRow {
   grossSalaryInCash: number;
   grossSalaryInBank: number;
   childBenefits: number;
+  commission: number;
   paymentMode: string;
   medicalAllowance: number;
   allowedLiters: number;
@@ -294,6 +295,7 @@ export class AddPayrollProcessComponent implements OnInit {
     { key: 'deductions', label: 'Deductions', groupId: 'salary', type: 'currency', minWidth: 152 },
     { key: 'netPayableAfterTax', label: 'Balance', groupId: 'salary', type: 'readonly', minWidth: 152 },
     { key: 'childBenefits', label: 'Child Benefits', groupId: 'salary', type: 'currency', minWidth: 152 },
+    { key: 'commission', label: 'Comission', groupId: 'salary', type: 'currency', minWidth: 152 },
     { key: 'netPayableManagement', label: 'Net Paid', groupId: 'salary', type: 'readonly', minWidth: 152 },
     { key: 'signature', label: 'Signature', groupId: 'salary', type: 'empty', minWidth: 160 },
     { key: 'totalEarnings', label: 'Counting', groupId: 'salary', type: 'readonly', minWidth: 152 },
@@ -368,6 +370,7 @@ export class AddPayrollProcessComponent implements OnInit {
       grossSalaryInCash: 0,
       grossSalaryInBank: 0,
       childBenefits: 0,
+      commission: 0,
       medicalAllowance: 0,
       allowedLiters: 0,
       fuelAllowance: 0,
@@ -410,6 +413,7 @@ export class AddPayrollProcessComponent implements OnInit {
       totals.grossSalaryInCash += row.grossSalaryInCash;
       totals.grossSalaryInBank += row.grossSalaryInBank;
       totals.childBenefits += row.childBenefits;
+      totals.commission += row.commission;
       totals.medicalAllowance += row.medicalAllowance;
       totals.allowedLiters += row.allowedLiters;
       totals.fuelAllowance += row.fuelAllowance;
@@ -562,6 +566,7 @@ export class AddPayrollProcessComponent implements OnInit {
       grossSalaryInCash: detail.grossSalaryInCash,
       grossSalaryInBank: detail.grossSalaryInBank,
       childBenefits: detail.childBenefits,
+      commission: detail.commission,
       paymentMode: detail.paymentMode,
       medicalAllowance: detail.medicalAllowance,
       allowedLiters: detail.allowedLiters,
@@ -833,6 +838,7 @@ export class AddPayrollProcessComponent implements OnInit {
     return (
       row.grossSalary +
       row.childBenefits +
+      row.commission +
       row.fuelAllowance +
       row.mobileAllowance +
       row.carAllowance +
@@ -864,6 +870,7 @@ export class AddPayrollProcessComponent implements OnInit {
       this.totalDeductionsForRow(row),
       this.paymentForEwdForRow(row),
       row.childBenefits,
+      row.commission,
     );
   }
 
@@ -1129,6 +1136,7 @@ export class AddPayrollProcessComponent implements OnInit {
       ['Deductions', this.formatMoney(this.totalDeductionsForRow(row))],
       ['Balance', this.formatMoney(this.netPayableAfterTaxForRow(row))],
       ['Child Benefits', this.formatMoney(row.childBenefits)],
+      ['Comission', this.formatMoney(row.commission)],
       ['Net Paid', this.formatMoney(this.netPaidForRow(row))],
       ['Total', this.formatMoney(this.totalEarningsForRow(row))],
     ];
@@ -1211,6 +1219,7 @@ export class AddPayrollProcessComponent implements OnInit {
       'extraWorkingDay',
       'rateExtraDay',
       'childBenefits',
+      'commission',
       'costToCompany',
     ];
     const parsed = numericFields.includes(field)
@@ -1452,6 +1461,7 @@ export class AddPayrollProcessComponent implements OnInit {
         deductions: row.deductions,
         balance: this.netPayableAfterTaxForRow(row),
         childBenefits: row.childBenefits,
+        commission: row.commission,
         netPaid: this.netPaidForRow(row),
         counting: this.countingForRow(row),
         grossSalaryInCash: row.grossSalaryInCash,
@@ -1645,6 +1655,7 @@ export class AddPayrollProcessComponent implements OnInit {
       grossSalaryInCash: 0,
       grossSalaryInBank: 0,
       childBenefits: 0,
+      commission: 0,
       paymentMode: '',
       medicalAllowance: 0,
       allowedLiters: 0,
@@ -1733,6 +1744,7 @@ export class AddPayrollProcessComponent implements OnInit {
       grossSalaryInCash: grossSalaryBreakdown.grossSalaryInCash,
       grossSalaryInBank: grossSalaryBreakdown.grossSalaryInBank,
       childBenefits: 0,
+      commission: 0,
       paymentMode,
       medicalAllowance,
       allowedLiters,

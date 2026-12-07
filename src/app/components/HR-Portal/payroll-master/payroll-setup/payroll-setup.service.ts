@@ -101,6 +101,7 @@ export function computeNetPayable(amounts: PayrollSetupAmounts): number {
 export interface GrossSalaryPayableAmounts {
   grossSalaryInBank: number;
   childBenefits?: number;
+  commission?: number;
   fuelAllowance: number;
   mobileAllowance: number;
   carAllowance: number;
@@ -119,6 +120,7 @@ export function computeGrossSalaryPayable(amounts: GrossSalaryPayableAmounts): n
   const earnings =
     amounts.grossSalaryInBank +
     (amounts.childBenefits ?? 0) +
+    (amounts.commission ?? 0) +
     amounts.fuelAllowance +
     amounts.mobileAllowance +
     amounts.carAllowance +
@@ -144,8 +146,9 @@ export function computeNetPaid(
   deductions: number,
   paymentForEwd: number,
   childBenefits: number,
+  commission: number = 0,
 ): number {
-  return roundPayrollAmount(payableAmount - deductions + paymentForEwd + childBenefits);
+  return roundPayrollAmount(payableAmount - deductions + paymentForEwd + childBenefits + commission);
 }
 
 export function computePayrollCounting(netPaid: number): number {

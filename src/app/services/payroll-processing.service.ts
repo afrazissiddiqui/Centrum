@@ -45,6 +45,7 @@ export interface PayrollProcessingDetailPayload {
   grossSalaryInCash: number;
   grossSalaryInBank: number;
   childBenefits: number;
+  commission: number;
   paymentMode: string;
   medicalAllowance: number;
   allowedLiters: number;
@@ -125,6 +126,7 @@ export interface PayrollProcessingSubmitPayload {
     deductions: number;
     balance: number;
     childBenefits: number;
+    commission: number;
     netPaid: number;
     counting: number;
     grossSalaryInCash: number;
@@ -284,6 +286,7 @@ export class PayrollProcessingService {
       grossSalaryInCash: this.pickAmount(item, ['grossSalaryInCash', 'gross_salary_in_cash', 'GrossSalaryInCash']),
       grossSalaryInBank: this.pickAmount(item, ['grossSalaryInBank', 'gross_salary_in_bank', 'GrossSalaryInBank']),
       childBenefits: this.pickAmount(item, ['childBenefits', 'child_benefits', 'ChildBenefits']),
+      commission: this.pickAmount(item, ['commission', 'Commission', 'comission', 'Comission']),
       paymentMode: this.pickString([item], ['paymentMode', 'payment_mode', 'PaymentMode']),
       medicalAllowance: this.pickAmount(item, ['medicalAllowance', 'medical_allowance', 'MedicalAllowance']),
       allowedLiters: this.pickAmount(item, ['allowedLiters', 'allowed_liters', 'AllowedLiters']),
