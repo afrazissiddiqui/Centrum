@@ -1,6 +1,44 @@
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
-import { attendanceSearchUserId, calculateLeaveOverlapDays, indexLeaveDatesByType } from './attendance-managment';
+import type { AttendanceSlotRef } from '../../../../services/attendance-management.service';
+import {
+  AttendanceManagmentComponent,
+  attendanceSearchUserId,
+  calculateLeaveOverlapDays,
+  indexLeaveDatesByType,
+} from './attendance-managment';
+
+describe('AttendanceManagmentComponent branch filter', () => {
+  it('filters slots by normalized branch and excludes slots without a branch', () => {
+    const makeSlot = (employeeKey: string, branch?: string): AttendanceSlotRef => ({
+      employeeKey,
+      ...(branch ? { branch } : {}),
+      displayId: employeeKey,
+      employeeName: employeeKey,
+      date: '2026-10-16',
+      status: 'Present',
+      punchIn: '',
+      punchOut: '',
+      punchInDevice: '',
+      punchOutDevice: '',
+      workingMinutes: 0,
+      workingHours: '',
+      punchCount: 0,
+    });
+    const component = Object.create(AttendanceManagmentComponent.prototype) as AttendanceManagmentComponent;
+    const slots = [makeSlot('dha', 'DHA'), makeSlot('johar-town', '2'), makeSlot('unknown')];
+    Object.assign(component, {
+      attendanceService: { slots: () => slots },
+      selectedBranch: '1',
+      selectedStatus: '',
+      searchText: '',
+      sortColumn: '',
+      sortDirection: 'asc',
+    });
+
+    expect(component.filteredSlots.map((slot) => slot.employeeKey)).toEqual(['dha']);
+  });
+});
 
 describe('attendanceSearchUserId', () => {
   it('uses exact numeric employee searches to scope date-range requests', () => {

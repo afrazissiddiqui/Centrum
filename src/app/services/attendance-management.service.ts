@@ -57,6 +57,7 @@ export interface AttendanceRawPunchUpdatePayload {
 export interface AttendanceSlotRef {
   employeeKey: string;
   CardNo?: string;
+  branch?: string;
   displayId: string;
   employeeName: string;
   date: string;
@@ -144,6 +145,7 @@ export class AttendanceManagementService {
   private readonly http = inject(HttpClient);
   private readonly applicationFormService = inject(ApplicationFormService);
   private readonly sessionState = signal<AttendanceSession | null>(null);
+  private readonly employeeNameCache = new Map<string, string>();
   private lastQuery: AttendanceQuery = { mode: 'today' };
 
   readonly slots = computed(() => this.sessionState()?.slots ?? []);
@@ -178,12 +180,7 @@ export class AttendanceManagementService {
     employee: ApplicationFormRecord,
     date: string,
   ): Observable<AttendanceDailyRecord | null> {
-    const userId =
-      employee.ExtEmpNo?.trim() ||
-      employee.detail?.loginDetails.legacyCode?.trim() ||
-      employee.userId?.trim() ||
-      employee.detail?.loginDetails.userId?.trim() ||
-      employee.EmployeeCode;
+    const userId = resolveAttendanceUserId(employee) || employee.EmployeeCode;
     const query: AttendanceQuery = { mode: 'date', userId, date };
 
     return this.fetchPunches(query, [employee]).pipe(
@@ -253,11 +250,7 @@ export class AttendanceManagementService {
     fromDate: string,
     toDate: string,
   ): Observable<Map<string, AttendanceDailyRecord>> {
-    const userId =
-      employee.ExtEmpNo?.trim() ||
-      employee.detail?.loginDetails.legacyCode?.trim() ||
-      resolveAttendanceUserId(employee) ||
-      employee.EmployeeCode;
+    const userId = resolveAttendanceUserId(employee) || employee.EmployeeCode;
     const query: AttendanceQuery = { mode: 'dateRange', userId, fromDate, toDate };
     return this.fetchPunches(query, [employee]).pipe(
       map((punches) => {
@@ -308,6 +301,10 @@ export class AttendanceManagementService {
       last(),
       map((detailed) => {
         if (detailed.length === 0) {
+          return;
+        }
+
+        if (this.sessionState() !== session) {
           return;
         }
 
@@ -364,7 +361,8 @@ export class AttendanceManagementService {
     query: AttendanceQuery,
   ): AttendanceSession {
     const queryDates = resolveQueryDates(query);
-    const index = buildEmployeeAttendanceIndex(employees);
+    const sessionEmployees = this.mergeCachedEmployeeNames(employees);
+    const index = buildEmployeeAttendanceIndex(sessionEmployees);
     const punchGroups = new Map<string, AttendancePunchRecord[]>();
 
     for (const punch of punches) {
@@ -392,7 +390,7 @@ export class AttendanceManagementService {
 
     return {
       query,
-      employees,
+      employees: sessionEmployees,
       index,
       punchGroups,
       slots,
@@ -405,7 +403,8 @@ export class AttendanceManagementService {
     punchGroups: Map<string, AttendancePunchRecord[]>,
   ): AttendanceSession {
     const queryDates = resolveQueryDates(query);
-    const index = buildEmployeeAttendanceIndex(employees);
+    const sessionEmployees = this.mergeCachedEmployeeNames(employees);
+    const index = buildEmployeeAttendanceIndex(sessionEmployees);
 
     for (const groupKey of punchGroups.keys()) {
       const parsed = parseAttendanceGroupKey(groupKey);
@@ -423,11 +422,29 @@ export class AttendanceManagementService {
 
     return {
       query,
-      employees,
+      employees: sessionEmployees,
       index,
       punchGroups,
       slots,
     };
+  }
+
+  private mergeCachedEmployeeNames(employees: ApplicationFormRecord[]): ApplicationFormRecord[] {
+    return employees.map((employee) => {
+      const key = attendanceEmployeeKey(employee);
+      const employeeName = employee.EmployeeName?.trim();
+      if (!key) {
+        return employee;
+      }
+
+      if (employeeName && employeeName !== '—') {
+        this.employeeNameCache.set(key, employeeName);
+        return employee;
+      }
+
+      const cachedName = this.employeeNameCache.get(key);
+      return cachedName ? { ...employee, EmployeeName: cachedName } : employee;
+    });
   }
 
   private buildAttendanceSlots(
@@ -448,9 +465,10 @@ export class AttendanceManagementService {
       const displayId =
         index.displayIdByKey.get(parsed.employeeKey) ?? formatAttendanceUserId(parsed.employeeKey);
       const employeeName = index.nameByKey.get(parsed.employeeKey) ?? '';
+      const branch = index.branchByKey.get(parsed.employeeKey);
       const cardNo = index.cardNoByKey.get(parsed.employeeKey) ?? dayPunches[0]?.EmployeeId;
       slots.push(
-        this.buildSlotRef(parsed.employeeKey, displayId, employeeName, parsed.date, dayPunches, cardNo),
+        this.buildSlotRef(parsed.employeeKey, displayId, employeeName, parsed.date, dayPunches, cardNo, branch),
       );
       covered.add(groupKey);
     }
@@ -459,6 +477,7 @@ export class AttendanceManagementService {
     for (const employeeKey of rosterKeys) {
       const displayId = index.displayIdByKey.get(employeeKey) ?? formatAttendanceUserId(employeeKey);
       const employeeName = index.nameByKey.get(employeeKey) ?? '';
+      const branch = index.branchByKey.get(employeeKey);
       const cardNo = index.cardNoByKey.get(employeeKey);
 
       for (const date of queryDates) {
@@ -466,7 +485,7 @@ export class AttendanceManagementService {
         if (covered.has(groupKey)) {
           continue;
         }
-        slots.push(this.buildSlotRef(employeeKey, displayId, employeeName, date, [], cardNo));
+        slots.push(this.buildSlotRef(employeeKey, displayId, employeeName, date, [], cardNo, branch));
       }
     }
 
@@ -480,12 +499,14 @@ export class AttendanceManagementService {
     date: string,
     punches: AttendancePunchRecord[],
     cardNo?: string,
+    branch?: string,
   ): AttendanceSlotRef {
     // API returns punch rows only (no punch-in / punch-out fields). Any row = Present.
     if (punches.length === 0) {
       return {
         employeeKey,
-        ...(cardNo ? { CardNo: formatAttendanceCardNo(cardNo) } : {}),
+        ...(cardNo ? { CardNo: cardNo.trim() } : {}),
+        ...(branch ? { branch } : {}),
         displayId,
         employeeName,
         date,
@@ -514,7 +535,8 @@ export class AttendanceManagementService {
 
     return {
       employeeKey,
-      ...(cardNo ? { CardNo: formatAttendanceCardNo(cardNo) } : {}),
+      ...(cardNo ? { CardNo: cardNo.trim() } : {}),
+      ...(branch ? { branch } : {}),
       displayId,
       employeeName,
       date,
@@ -664,9 +686,12 @@ export class AttendanceManagementService {
     employees: ApplicationFormRecord[],
   ): Observable<AttendancePunchRecord[]> {
     const normalized = this.normalizeQuery(query);
-    const requestedCardNo = normalized.userId?.trim();
-    const cardNo = requestedCardNo
-      ? resolveEmployeeLegacyCode(requestedCardNo, employees) || requestedCardNo
+    const requestedUserId = normalized.userId?.trim();
+    const employee = requestedUserId
+      ? findEmployeeByAttendanceUserId(requestedUserId, employees)
+      : undefined;
+    const cardNo = requestedUserId
+      ? (employee ? resolveAttendanceUserId(employee) : '') || requestedUserId
       : undefined;
 
     return this.loadAttendanceList(normalized, cardNo);
@@ -685,7 +710,7 @@ export class AttendanceManagementService {
       params.set('date', query.date ?? formatIsoDate(new Date()));
     }
     if (cardNo) {
-      params.set('card_no', formatAttendanceCardNo(cardNo));
+      params.set('card_no', cardNo.trim());
     }
 
     return this.http
@@ -910,11 +935,6 @@ export function resolveAttendanceUserId(employee: ApplicationFormRecord): string
   return '';
 }
 
-function resolveEmployeeLegacyCode(userId: string, employees: ApplicationFormRecord[]): string {
-  const employee = findEmployeeByAttendanceUserId(userId, employees);
-  return employee?.ExtEmpNo?.trim() || employee?.detail?.loginDetails.legacyCode?.trim() || '';
-}
-
 function findEmployeeByAttendanceUserId(
   userId: string,
   employees: ApplicationFormRecord[],
@@ -1046,6 +1066,7 @@ function pickFirstNonEmptyString(...values: unknown[]): string {
 interface EmployeeAttendanceIndex {
   aliasToCanonical: Map<string, string>;
   nameByKey: Map<string, string>;
+  branchByKey: Map<string, string>;
   displayIdByKey: Map<string, string>;
   cardNoByKey: Map<string, string>;
 }
@@ -1117,13 +1138,13 @@ function buildEmployeeAttendanceIndex(employees: ApplicationFormRecord[]): Emplo
   const index: EmployeeAttendanceIndex = {
     aliasToCanonical: new Map<string, string>(),
     nameByKey: new Map<string, string>(),
+    branchByKey: new Map<string, string>(),
     displayIdByKey: new Map<string, string>(),
     cardNoByKey: new Map<string, string>(),
   };
 
   for (const employee of employees) {
     const rawUserId = resolveAttendanceUserId(employee);
-    const cardNo = employee.ExtEmpNo?.trim() || employee.detail?.loginDetails.legacyCode?.trim() || '';
     const employeeCode = employee.EmployeeCode?.trim();
     const canonical = attendanceEmployeeKey(employee);
     if (!canonical) {
@@ -1131,37 +1152,20 @@ function buildEmployeeAttendanceIndex(employees: ApplicationFormRecord[]): Emplo
     }
 
     const employeeName = employee.EmployeeName?.trim() || '';
-    const resolvedCardNo = cardNo || rawUserId || employeeCode || '';
-    if (resolvedCardNo) {
-      index.cardNoByKey.set(canonical, formatAttendanceCardNo(resolvedCardNo));
+    const branch = employee.Branch?.trim() || employee.detail?.personalInfo.branchLocation?.trim() || '';
+    if (branch) {
+      index.branchByKey.set(canonical, branch);
     }
-    registerEmployeeAliases(index, canonical, employeeCode || cardNo || rawUserId, employeeName, [
-      employee.ExtEmpNo,
-      employee.detail?.loginDetails.legacyCode,
-    ]);
-  }
-
-  for (const employee of employees) {
-    const rawUserId = resolveAttendanceUserId(employee);
-    const cardNo = employee.ExtEmpNo?.trim() || employee.detail?.loginDetails.legacyCode?.trim() || '';
-    const canonical = attendanceEmployeeKey(employee);
-    if (!canonical) {
-      continue;
+    if (rawUserId) {
+      index.cardNoByKey.set(canonical, rawUserId);
     }
-
-    const loginCode = employee.detail?.loginDetails.employeeCode?.trim() || '';
-    const employeeName = employee.EmployeeName?.trim() || '';
-
-    registerEmployeeAliases(index, canonical, employee.EmployeeCode?.trim() || cardNo || rawUserId, employeeName, [
-      rawUserId,
-      cardNo,
-      employee.detail?.loginDetails.legacyCode,
+    registerEmployeeAliases(
+      index,
       canonical,
-      employee.userId,
-      employee.detail?.loginDetails.userId,
-      employee.EmployeeCode,
-      loginCode,
-    ]);
+      employeeCode || rawUserId,
+      employeeName,
+      rawUserId ? [rawUserId] : [],
+    );
   }
 
   return index;

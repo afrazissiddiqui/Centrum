@@ -19,6 +19,7 @@ interface MappingRow {
   code: string;
   source: string;
   assignment: string;
+  commission?: number | string | null;
   assignmentValue: string;
   employeeId: string | null;
   assignedExecutive?: 'Yes' | 'No';
@@ -114,7 +115,7 @@ export class MappingTeamsComponent implements OnInit {
       id: 'production',
       title: 'Production Allocation',
       description: 'Reconcile finished-goods production quantities to their commission allocation teams.',
-      columns: ['SAP ID', 'SAP Employees', 'Employees', 'FG Unit', 'From Date', 'To Date', 'Branch', 'Status'],
+      columns: ['SAP ID', 'SAP Employees', 'Employees', 'FG Unit', 'Comission', 'From Date', 'To Date', 'Branch', 'Status'],
     },
     {
       id: 'assembly',
@@ -138,7 +139,11 @@ export class MappingTeamsComponent implements OnInit {
   readonly activePayrollSearch = signal('');
   readonly payrollEmployees = signal<MappingEmployeeOption[]>([]);
   readonly commissionSchemes = signal<CommissionSchemeOption[]>([]);
-  readonly commissionSchemeCodes = signal<Record<'sap' | 'executive', string>>({ sap: '', executive: '' });
+  readonly commissionSchemeCodes = signal<Record<'sap' | 'executive' | 'production', string>>({
+    sap: '',
+    executive: '',
+    production: '',
+  });
   readonly isLoadingCommissionSchemes = signal(true);
   readonly commissionSchemeLoadError = signal('');
   readonly sapFromDate = signal('2026-11-01');
@@ -160,7 +165,9 @@ export class MappingTeamsComponent implements OnInit {
   readonly activeTab = computed(() => this.tabs.find((tab) => tab.id === this.selectedTab()) ?? this.tabs[0]);
   readonly selectedCommissionSchemeCode = computed(() => {
     const tab = this.selectedTab();
-    return tab === 'sap' || tab === 'executive' ? this.commissionSchemeCodes()[tab] : '';
+    return tab === 'sap' || tab === 'executive' || tab === 'production'
+      ? this.commissionSchemeCodes()[tab]
+      : '';
   });
   readonly selectedCommissionScheme = computed(
     () => this.commissionSchemes().find((scheme) => scheme.code === this.selectedCommissionSchemeCode()) ?? null,
@@ -242,6 +249,7 @@ export class MappingTeamsComponent implements OnInit {
         this.commissionSchemeCodes.update((codes) => ({
           sap: schemes.some((scheme) => scheme.code === codes.sap) ? codes.sap : '',
           executive: schemes.some((scheme) => scheme.code === codes.executive) ? codes.executive : '',
+          production: schemes.some((scheme) => scheme.code === codes.production) ? codes.production : '',
         }));
         this.commissionSchemeLoadError.set('');
         this.isLoadingCommissionSchemes.set(false);
@@ -391,7 +399,7 @@ export class MappingTeamsComponent implements OnInit {
   }
 
   private setCommissionSchemeCode(tab: MappingTabKey, code: string): void {
-    if (tab !== 'sap' && tab !== 'executive') {
+    if (tab !== 'sap' && tab !== 'executive' && tab !== 'production') {
       return;
     }
     this.commissionSchemeCodes.update((codes) => ({ ...codes, [tab]: code }));
@@ -869,6 +877,20 @@ export class MappingTeamsComponent implements OnInit {
                 this.valueAsString(item['sap_team']) ||
                 this.valueAsString(item['source_label'])
             : this.valueAsString(item['source_label']),
+        commission:
+          tab === 'production'
+            ? (this.valueAsNumberOrNull(item['commission']) ??
+              this.valueAsNumberOrNull(item['comission']) ??
+              this.valueAsNumberOrNull(item['commission_amount']) ??
+              this.valueAsNumberOrNull(item['commission_value']) ??
+              this.valueAsNumberOrNull(item['commission_rate']) ??
+              (this.valueAsString(item['commission']) ||
+                this.valueAsString(item['comission']) ||
+                this.valueAsString(item['commission_amount']) ||
+                this.valueAsString(item['commission_value']) ||
+                this.valueAsString(item['commission_rate']) ||
+                null))
+            : null,
         assignment:
           tab === 'production'
             ? this.valueAsString(item['employees']) ||
@@ -1072,6 +1094,13 @@ export class MappingTeamsComponent implements OnInit {
     return this.formatTotalSales(Number(((totalSales * scheme.rate) / 100).toFixed(2)));
   }
 
+  formatCommission(value: number | string | null | undefined): string {
+    if (value === null || value === undefined || value === '') {
+      return '–';
+    }
+    return String(value);
+  }
+
   private valueAsString(value: unknown): string {
     return value === null || value === undefined ? '' : String(value);
   }
@@ -1133,7 +1162,7 @@ export class MappingTeamsComponent implements OnInit {
         effectiveTo: toDate ? this.formatEffectiveDate(toDate) : '',
       })),
     }));
-    if (tab === 'sap' || tab === 'executive') {
+    if (tab === 'sap' || tab === 'executive' || tab === 'production') {
       this.loadMappings();
     }
   }
@@ -1181,7 +1210,7 @@ export class MappingTeamsComponent implements OnInit {
       branch: row.branch,
       split_percentage: row.splitPercentage,
     };
-    if (tabType === 'sap' || tabType === 'executive') {
+    if (tabType === 'sap' || tabType === 'executive' || tabType === 'production') {
       const schemeCode = this.commissionSchemeCodes()[tabType];
       const scheme = this.commissionSchemes().find((option) => option.code === schemeCode) ?? null;
       mapping['scheme_code'] = schemeCode || null;

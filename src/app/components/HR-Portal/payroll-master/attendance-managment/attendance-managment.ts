@@ -40,6 +40,10 @@ import {
 } from '../../../../utils/pagination.util';
 import { connectShellbarSearch } from '../../../../utils/shellbar-search-connect.util';
 import { PayrollMasterLayoutService } from '../payroll-master-layout.service';
+import {
+  GL_ACCOUNT_BRANCH_OPTIONS,
+  resolveBranchCode,
+} from '../../../setup/gl-account-determination/gl-account-branch.options';
 
 type AttendanceColumnKey =
   | 'EmployeeId'
@@ -279,6 +283,7 @@ export class AttendanceManagmentComponent implements OnInit {
 
   Math = Math;
   searchText = '';
+  selectedBranch = '';
   selectedStatus = '';
   queryMode: AttendanceQueryMode = 'today';
   userId = '';
@@ -298,6 +303,7 @@ export class AttendanceManagmentComponent implements OnInit {
     { value: 'date', label: 'Specific Date' },
     { value: 'dateRange', label: 'Date Range' },
   ];
+  readonly branchOptions = GL_ACCOUNT_BRANCH_OPTIONS;
 
   readonly columns: Array<{ key: AttendanceColumnKey; label: string; visible: boolean }> = [
     { key: 'EmployeeId', label: 'User ID', visible: true },
@@ -349,6 +355,10 @@ export class AttendanceManagmentComponent implements OnInit {
 
     if (this.selectedStatus) {
       list = list.filter((row) => row.status === this.selectedStatus);
+    }
+
+    if (this.selectedBranch) {
+      list = list.filter((row) => resolveBranchCode(row.branch ?? '') === this.selectedBranch);
     }
 
     if (this.searchText.trim()) {
@@ -531,7 +541,7 @@ export class AttendanceManagmentComponent implements OnInit {
   }
 
   hasActiveListFilters(): boolean {
-    return !!this.selectedStatus || !!this.searchText.trim();
+    return !!this.selectedBranch || !!this.selectedStatus || !!this.searchText.trim();
   }
 
   toggleSidebar(): void {

@@ -1444,7 +1444,34 @@ export class ApplicationFormService {
     summaries: ApplicationFormRecord[],
     detailed: ApplicationFormRecord[],
   ): ApplicationFormRecord[] {
-    return this.mergeEmployeeProfileRecords(summaries, detailed);
+    return this.mergeEmployeeProfileRecords(summaries, detailed).map((record, index) => {
+      const summary = summaries[index];
+      if (record === summary) {
+        return summary;
+      }
+
+      const summaryCode = summary.EmployeeCode?.trim();
+      const detailedName = record.EmployeeName?.trim();
+      const summaryName = summary.EmployeeName?.trim();
+      const detailedUserId = record.userId?.trim();
+
+      return {
+        ...summary,
+        ...record,
+        apiId: summary.apiId || record.apiId,
+        EmployeeCode: summaryCode && summaryCode !== '—' ? summary.EmployeeCode : record.EmployeeCode,
+        EmployeeName:
+          detailedName && detailedName !== '—'
+            ? record.EmployeeName
+            : summaryName && summaryName !== '—'
+              ? summary.EmployeeName
+              : record.EmployeeName,
+        userId:
+          detailedUserId && detailedUserId !== '—'
+            ? record.userId
+            : summary.userId,
+      };
+    });
   }
 
   private mergeEmployeeProfileRecords(

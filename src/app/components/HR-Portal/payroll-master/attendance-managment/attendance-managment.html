@@ -121,6 +121,19 @@
 
       <div class="attendance-filters-bar">
         <div class="attendance-toolbar-filter">
+          <label for="attendance-branch-filter">Branch</label>
+          <select
+            id="attendance-branch-filter"
+            class="attendance-control"
+            [(ngModel)]="selectedBranch"
+            (ngModelChange)="onFilterChange()"
+          >
+            <option value="">All branches</option>
+            <option *ngFor="let branch of branchOptions" [value]="branch.code">{{ branch.name }}</option>
+          </select>
+        </div>
+
+        <div class="attendance-toolbar-filter">
           <label for="attendance-status-filter">Status</label>
           <select
             id="attendance-status-filter"
@@ -302,7 +315,7 @@
                       {{ displayCellValue(row, col.key) }}
                     </span>
                     <span *ngSwitchCase="'EmployeeName'">
-                      {{ row.EmployeeName || '—' }}
+                      {{ row.EmployeeName || (loadingPage() ? 'Loading…' : '—') }}
                     </span>
                     <span *ngSwitchCase="'PunchIn'" class="attendance-time-value attendance-time-value--in">
                       {{ displayCellValue(row, col.key) }}
@@ -422,7 +435,9 @@
               >
                 <td class="attendance-col--identity attendance-table__date-range-employee-code"><span class="attendance-employee-chip">{{ row.employeeCode }}</span></td>
                 <td class="attendance-col--identity attendance-table__date-range-employee-name">
-                  <span [attr.title]="row.employeeName || null">{{ row.employeeName || '—' }}</span>
+                  <span [attr.title]="row.employeeName || null">
+                    {{ row.employeeName || (loadingPage() ? 'Loading…' : '—') }}
+                  </span>
                 </td>
                 <ng-container *ngFor="let date of dateRangeDates">
                   <ng-container *ngIf="getDateRangeLeaveStatus(row.employeeKey, date) as leaveStatus; else attendanceDatePunches">

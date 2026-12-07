@@ -95,7 +95,7 @@ describe('MappingTeamsComponent', () => {
     });
 
     expect(component.commissionSchemes().map((scheme) => scheme.code)).toEqual(['SCH-EXEC-01', 'SCH-SLS-DHA-01']);
-    component.commissionSchemeCodes.set({ sap: 'SCH-EXEC-01', executive: '' });
+    component.commissionSchemeCodes.set({ sap: 'SCH-EXEC-01', executive: '', production: '' });
     expect(component.formatAffectedSales(2261925)).toBe('PKR 339,288.75');
     expect(component.tabs.find((tab) => tab.id === 'executive')?.columns).toContain('Affected Sales');
     expect(component.rowsByTab().sap).toEqual([
@@ -763,6 +763,9 @@ describe('MappingTeamsComponent', () => {
   it('switches mapping tables with the selected category', () => {
     const fixture = TestBed.createComponent(MappingTeamsComponent);
     const component = fixture.componentInstance;
+    expect(component.tabs.find((tab) => tab.id === 'production')?.columns).toContain('Comission');
+    expect(component.tabs.find((tab) => tab.id === 'production')?.columns).not.toContain('Commission Scheme Setup');
+    expect(component.formatCommission(null)).toBe('–');
     component.rowsByTab.update((rowsByTab) => ({
       ...rowsByTab,
       assembly: [

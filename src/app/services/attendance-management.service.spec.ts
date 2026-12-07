@@ -99,6 +99,7 @@ describe('AttendanceManagementService calculated working hours', () => {
       EmploymentStatus: '',
       EmploymentCategory: '',
       status: 'Active',
+      userId: '1',
     };
     let result: AttendanceDailyRecord | null = null;
 
@@ -111,12 +112,12 @@ describe('AttendanceManagementService calculated working hours', () => {
     );
     const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('date')).toBe('2026-10-16');
-    expect(requestParams.get('card_no')).toBe('00001161');
+    expect(requestParams.get('card_no')).toBe('1');
     expect(requestParams.has('per_page')).toBe(false);
     expect(requestParams.has('page')).toBe(false);
     request.flush(JSON.stringify({
       data: [{
-        card_no: '00001161',
+        card_no: '1',
         date: '2026-10-16',
         punch_in: '09:00:00',
         punch_out: '17:15:00',
@@ -127,6 +128,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     expect(result?.PunchIn).toBe('2026-10-16T09:00:00');
     expect(result?.PunchOut).toBe('2026-10-16T17:15:00');
     expect(result?.WorkingHours).toBe('8h 15m');
+    expect(result?.CardNo).toBe('1');
   });
 
   it('loads all attendance records without pagination parameters', () => {
@@ -162,6 +164,98 @@ describe('AttendanceManagementService calculated working hours', () => {
     expect(loaded).toBe(true);
     expect(service.slots()).toHaveLength(2);
     expect(service.materializeSlots([service.slots()[0]])[0].Punches[0].RecordId).toBe('attendance-1');
+  });
+
+  it('includes the employee branch on attendance slots', () => {
+    employeeRecords = [{
+      EmployeeCode: 'EMP-00000001',
+      EmployeeName: 'Ameer Hamza',
+      Branch: 'DHA',
+      Department: '',
+      EmployeeNature: '',
+      Designation: '',
+      ReportingManager: '',
+      EmploymentType: '',
+      EmploymentStatus: '',
+      EmploymentCategory: '',
+      status: 'Active',
+      userId: '1',
+    }];
+    service.loadSession({ mode: 'date', date: '2026-10-16' }).subscribe();
+
+    const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
+    request.flush(JSON.stringify({ data: [] }));
+
+    expect(service.slots()).toHaveLength(1);
+    expect(service.slots()[0].branch).toBe('DHA');
+  });
+
+  it('retains a resolved employee name when a later session has a blank profile summary', () => {
+    const employee: ApplicationFormRecord = {
+      EmployeeCode: 'EMP-00000001',
+      EmployeeName: 'Ameer Hamza',
+      Department: '',
+      EmployeeNature: '',
+      Designation: '',
+      ReportingManager: '',
+      EmploymentType: '',
+      EmploymentStatus: '',
+      EmploymentCategory: '',
+      status: 'Active',
+      userId: '1',
+    };
+    employeeRecords = [employee];
+    service.loadSession({ mode: 'date', date: '2026-10-16' }).subscribe();
+
+    const firstRequest = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
+    firstRequest.flush(JSON.stringify({
+      data: [{
+        card_no: '1',
+        date: '2026-10-16',
+        punch_in: '09:00:00',
+        punch_out: '17:00:00',
+      }],
+    }));
+
+    expect(service.materializeSlots(service.slots())[0].EmployeeName).toBe('Ameer Hamza');
+
+    employeeRecords = [{ ...employee, EmployeeName: '' }];
+    service.loadSession({ mode: 'date', date: '2026-10-17' }).subscribe();
+
+    const secondRequest = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
+    secondRequest.flush(JSON.stringify({ data: [] }));
+
+    expect(service.materializeSlots(service.slots())[0].EmployeeName).toBe('Ameer Hamza');
+  });
+
+  it('preserves attendance summary identity and name when profile details are blank', () => {
+    const summary: ApplicationFormRecord = {
+      apiId: '1',
+      EmployeeCode: 'EMP-00000001',
+      EmployeeName: 'Ameer Hamza',
+      Department: '',
+      EmployeeNature: '',
+      Designation: '',
+      ReportingManager: '',
+      EmploymentType: '',
+      EmploymentStatus: '',
+      EmploymentCategory: '',
+      status: 'Active',
+      userId: '1',
+    };
+    const detail: ApplicationFormRecord = {
+      ...summary,
+      EmployeeCode: 'EMP-00000999',
+      EmployeeName: '',
+      userId: '',
+    };
+    const profileService = Object.create(ApplicationFormService.prototype) as ApplicationFormService;
+
+    const [merged] = profileService.mergeEmployeeProfileRecordsForAttendance([summary], [detail]);
+
+    expect(merged.EmployeeCode).toBe('EMP-00000001');
+    expect(merged.EmployeeName).toBe('Ameer Hamza');
+    expect(merged.userId).toBe('1');
   });
 
   it('retries attendance list requests after HTTP 429 using Retry-After', async () => {
@@ -212,7 +306,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     expect(updated).toBe(true);
   });
 
-  it('keeps the employee card number on generated absent attendance slots', () => {
+  it('keeps the employee ID on generated absent attendance slots', () => {
     employeeRecords = [{
       EmployeeCode: 'EMP-00000007',
       EmployeeName: 'Test Employee',
@@ -234,7 +328,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     const [slot] = service.slots();
     const [record] = service.materializeSlots([slot]);
     expect(slot.status).toBe('Absent');
-    expect(record.CardNo).toBe('00001161');
+    expect(record.CardNo).toBe('00000007');
   });
 
   it('indexes monthly punches by employee code and date for roster absence checks', () => {
@@ -262,7 +356,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     expect(requestParams.get('to_date')).toBe('2026-10-31');
     request.flush(JSON.stringify({
       data: [{
-        card_no: '00001161',
+        card_no: '00000007',
         date: '2026-10-16',
         punch_in: '09:00:00',
         punch_out: '17:15:00',
@@ -274,7 +368,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     expect(attendance.has('emp-00000007|2026-10-17')).toBe(false);
   });
 
-  it('assigns card punches to the employee legacy code when it collides with another employee ID', () => {
+  it('matches punches by employee ID when it collides with another employee legacy code', () => {
     const sakhi: ApplicationFormRecord = {
       EmployeeCode: '00000076',
       EmployeeName: 'Sakhi Marjan',
@@ -320,19 +414,19 @@ describe('AttendanceManagementService calculated working hours', () => {
       }],
     }));
 
-    const inamAttendance = attendance.get('emp-00000179|2026-08-24');
-    expect(inamAttendance?.Punches.map((punch) => punch.PunchDatetime)).toEqual([
+    const sakhiAttendance = attendance.get('00000076|2026-08-24');
+    expect(sakhiAttendance?.Punches.map((punch) => punch.PunchDatetime)).toEqual([
       '2026-08-24T05:50:10.000Z',
       '2026-08-24T20:16:12.000Z',
     ]);
-    expect(inamAttendance?.PunchIn).toBe('2026-08-24T20:16:12.000Z');
-    expect(inamAttendance?.PunchOut).toBe('2026-08-24T05:50:10.000Z');
-    expect(formatPunchTime(inamAttendance?.PunchIn ?? '')).toBe('8:16:12 PM');
-    expect(formatPunchTime(inamAttendance?.PunchOut ?? '')).toBe('5:50:10 AM');
-    expect(inamAttendance?.AttendanceStatus).toBe('Present');
-    expect(inamAttendance?.PunchIn).toBeTruthy();
-    expect(inamAttendance?.PunchOut).toBeTruthy();
-    expect(attendance.has('00000076|2026-08-24')).toBe(false);
+    expect(sakhiAttendance?.PunchIn).toBe('2026-08-24T20:16:12.000Z');
+    expect(sakhiAttendance?.PunchOut).toBe('2026-08-24T05:50:10.000Z');
+    expect(formatPunchTime(sakhiAttendance?.PunchIn ?? '')).toBe('8:16:12 PM');
+    expect(formatPunchTime(sakhiAttendance?.PunchOut ?? '')).toBe('5:50:10 AM');
+    expect(sakhiAttendance?.AttendanceStatus).toBe('Present');
+    expect(sakhiAttendance?.PunchIn).toBeTruthy();
+    expect(sakhiAttendance?.PunchOut).toBeTruthy();
+    expect(attendance.has('emp-00000179|2026-08-24')).toBe(false);
   });
 
   it('loads year-to-date roster attendance for only the selected employee', () => {
@@ -355,13 +449,13 @@ describe('AttendanceManagementService calculated working hours', () => {
       attendance = result;
     });
 
-    const request = httpMock.expectOne((req) => req.urlWithParams.includes('card_no=00001161'));
+    const request = httpMock.expectOne((req) => req.urlWithParams.includes('card_no=00000007'));
     const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('from_date')).toBe('2026-01-01');
     expect(requestParams.get('to_date')).toBe('2026-10-16');
     request.flush(JSON.stringify({
       data: [{
-        card_no: '00001161',
+        card_no: '00000007',
         date: '2026-06-01',
         punch_in: '09:00:00',
         punch_out: '17:00:00',
@@ -372,7 +466,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     expect(attendance.has('emp-00000007|2026-06-02')).toBe(false);
   });
 
-  it('resolves the user ID to the padded legacy card number for date-range punches', () => {
+  it('uses the padded employee user ID as card number for date-range punches', () => {
     let loaded = false;
     employeeRecords = [{
       EmployeeCode: '00000007',
@@ -399,13 +493,13 @@ describe('AttendanceManagementService calculated working hours', () => {
     const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
     expect(requestParams.get('from_date')).toBe('2026-09-01');
     expect(requestParams.get('to_date')).toBe('2026-10-30');
-    expect(requestParams.get('card_no')).toBe('00001161');
+    expect(requestParams.get('card_no')).toBe('00000007');
     expect(requestParams.has('per_page')).toBe(false);
     expect(requestParams.has('page')).toBe(false);
     request.flush(JSON.stringify({
       data: [
         {
-          card_no: '00001161',
+          card_no: '00000007',
           punch_in: '2026-09-01T09:06:48.000Z',
           punch_out: '2026-09-01T17:37:31.000Z',
           hours_worked: '8h 45m',
@@ -465,14 +559,14 @@ describe('AttendanceManagementService calculated working hours', () => {
 
     const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
     const requestParams = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
-    expect(requestParams.get('card_no')).toBe('00000076');
+    expect(requestParams.get('card_no')).toBe('00000179');
     request.flush(JSON.stringify({
       success: true,
       type: 'calculated',
       total: 1,
       data: [{
         id: '00003',
-        card_no: '00000076',
+        card_no: '00000179',
         punch_in: '2026-09-10T18:57:44.000Z',
         punch_out: null,
         hours_worked: null,
@@ -565,16 +659,16 @@ describe('AttendanceManagementService calculated working hours', () => {
     }).subscribe();
 
     const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
-    expect(new URLSearchParams(request.request.urlWithParams.split('?')[1]).get('card_no')).toBe('00001161');
+    expect(new URLSearchParams(request.request.urlWithParams.split('?')[1]).get('card_no')).toBe('00000007');
     request.flush(JSON.stringify({
       data: [
         {
-          card_no: '00001161',
+          card_no: '00000007',
           punch_in: '2026-09-01T09:00:00',
           punch_out: '2026-09-01T17:00:00',
         },
         {
-          card_no: '00000007',
+          card_no: '7',
           punch_in: '2026-09-01T09:00:00',
           punch_out: '2026-09-01T17:00:00',
         },
@@ -604,7 +698,7 @@ describe('AttendanceManagementService calculated working hours', () => {
     request.flush(JSON.stringify({
       data: [
         {
-          card_no: '00001161',
+          card_no: '00000007',
           punch_in: '2026-09-01T09:06:48.000Z',
           punch_out: '2026-09-01T17:37:31.000Z',
           hours_worked: '8h 45m',

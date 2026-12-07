@@ -130,6 +130,25 @@
           </label>
         }
         @if (selectedTab() === 'production') {
+          <label class="mapping-date-field mapping-scheme-field">
+            <span>Commission Scheme Setup</span>
+            <select
+              aria-label="Commission Scheme Setup"
+              [ngModel]="selectedCommissionSchemeCode()"
+              (ngModelChange)="selectCommissionScheme($event)"
+              [disabled]="
+                isLoadingCommissionSchemes() || !!commissionSchemeLoadError() || commissionSchemes().length === 0
+              "
+            >
+              <option value="">Select Commission Scheme...</option>
+              @for (scheme of commissionSchemes(); track scheme.code) {
+                <option [value]="scheme.code">{{ scheme.code }}</option>
+              }
+            </select>
+            @if (commissionSchemeLoadError()) {
+              <small class="mapping-field-error">{{ commissionSchemeLoadError() }}</small>
+            }
+          </label>
           <label class="mapping-date-field">
             <span>From Date</span>
             <input
@@ -233,6 +252,7 @@
                   <td>{{ row.source }}</td>
                   <td>{{ row.assignment || 'Unmapped' }}</td>
                   <td>{{ row.context }}</td>
+                  <td>{{ formatCommission(row.commission) }}</td>
                   <td>{{ row.effectiveFrom }}</td>
                   <td>{{ row.effectiveTo ?? '' }}</td>
                   <td>{{ row.branch }}</td>
