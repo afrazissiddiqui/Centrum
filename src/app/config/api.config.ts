@@ -1,5 +1,5 @@
 const API_BASE_URL = 'http://116.203.172.106:8084/centrum_test';
-export const AHCP_API_BASE_URL = '/ahcp-api';
+export const AHCP_API_BASE_URL = '/centrum-api';
 
 
 /** Pioneer attendance API (proxied in local dev via proxy.conf.json). */

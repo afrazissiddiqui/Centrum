@@ -1,7 +1,9 @@
 import '@angular/compiler';
+import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AddPayrollProcessComponent } from './add-payroll-process';
+import { AHCP_API_BASE_URL, publicApiUrl } from '../../../../../config/api.config';
 import { ApplicationFormRecord } from '../../../../../services/application-form.service';
 import {
   computeBasicSalary,
@@ -22,6 +24,59 @@ import { sumSubmittedOvertimeHours } from '../payroll-overtime.util';
 import { selectPayrollEmployeesForSubmission } from '../payroll-employee-selection.util';
 
 describe('AddPayrollProcessComponent profile mapping', () => {
+  it('loads commission for the selected payroll period and applies it to employee rows', () => {
+    const component = Object.create(AddPayrollProcessComponent.prototype) as any;
+    const get = vi.fn(() =>
+      of({
+        status: true,
+        period: '2026-11',
+        total_payable: 2012324.1,
+        data: [
+          {
+            employee_id: 2,
+            employee_code: '6',
+            employee_name: 'Employee Six',
+            branch: 'Johar Town',
+            total_commission: 339288.75,
+            batch_ids: ['REG-1'],
+          },
+        ],
+      }),
+    );
+    Object.assign(component, {
+      http: { get },
+      selectedYear: () => 2026,
+      selectedMonth: () => 11,
+      commissionRequestVersion: 0,
+      payrollCommissionByEmployee: new Map(),
+      rowCache: signal(
+        new Map([
+          [
+            '1',
+            {
+              apiId: '6',
+              employeeCode: '6',
+              commission: 0,
+            },
+          ],
+        ]),
+      ),
+      recalculateRow: (row: unknown) => row,
+      alertService: { error: vi.fn() },
+      cdr: { markForCheck: vi.fn() },
+    });
+
+    component.loadPayrollCommissions();
+
+    expect(get).toHaveBeenCalledWith(
+      publicApiUrl(
+        'commission-payable-for-payroll?period=2026-11',
+        AHCP_API_BASE_URL,
+      ),
+    );
+    expect(component.rowCache().get('1').commission).toBe(339288.75);
+  });
+
   it('submits payroll with processedBy 0 when no session user ID is available', () => {
     const component = Object.create(AddPayrollProcessComponent.prototype) as any;
     const addPayrollProcessing = vi.fn(() => of({}));
@@ -94,6 +149,7 @@ describe('AddPayrollProcessComponent profile mapping', () => {
       applicationFormService: { formatFuelLimitForForm: () => '' },
       overtimeRecords: () => [],
       getSelectedPayrollMonth: () => '2026-11',
+      payrollCommissionByEmployee: new Map(),
       resolveLastMonthGrossSalary: () => 0,
       isYesFlag: () => false,
       resolvePayrollLoanAdjustment: () => 0,

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -39,14 +39,12 @@ import {
   LoanAdvanceRecord,
   LoanAdvanceService,
 } from '../../../../../services/loan-advance.service';
-import { OvertimeListRecord, OvertimeListService } from '../../../../../services/overtime-list.service';
 import {
   PayrollProcessingService,
   PayrollProcessingDetailPayload,
   PayrollProcessingRecord,
   PayrollProcessingSubmitPayload,
 } from '../../../../../services/payroll-processing.service';
-import { sumSubmittedOvertimeHours } from '../payroll-overtime.util';
 import {
   PayrollSetupService,
   computeBasicSalary,
@@ -70,7 +68,6 @@ import {
 import {
   computeMonthlyWithholdingTax,
   WithholdingTaxRecord,
-  WithholdingTaxService,
 } from '../../../../../services/withholding-tax.service';
 import {
   GL_ACCOUNT_BRANCH_OPTIONS,
@@ -88,6 +85,7 @@ import {
   computeSocialSecurityPunjab,
 } from '../payroll-social-security.util';
 import { selectPayrollEmployeesForSubmission } from '../payroll-employee-selection.util';
+import { AHCP_API_BASE_URL, publicApiUrl } from '../../../../../config/api.config';
 
 export interface PayrollProcessRow {
   apiId: string;
@@ -207,21 +205,19 @@ interface PayrollMonthOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AddPayrollProcessComponent implements OnInit {
+  private readonly http = inject(HttpClient);
   private readonly applicationFormService = inject(ApplicationFormService);
   private readonly alertService = inject(AlertService);
   private readonly authService = inject(AuthService);
   private readonly loanAdvanceService = inject(LoanAdvanceService);
-  private readonly overtimeListService = inject(OvertimeListService);
   private readonly payrollSetupService = inject(PayrollSetupService);
   private readonly payrollProcessingService = inject(PayrollProcessingService);
-  private readonly withholdingTaxService = inject(WithholdingTaxService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly employeeSummaries = signal<ApplicationFormRecord[]>([]);
-  readonly overtimeRecords = signal<OvertimeListRecord[]>([]);
   readonly rowCache = signal<Map<string, PayrollProcessRow>>(new Map());
   readonly loading = signal(true);
   readonly editingPayrollId = signal<string | null>(null);
@@ -270,6 +266,8 @@ export class AddPayrollProcessComponent implements OnInit {
   private syncingScroll = false;
   private pageDetailsSub?: Subscription;
   private pageDetailsGeneration = 0;
+  private commissionRequestVersion = 0;
+  private readonly payrollCommissionByEmployee = new Map<string, number>();
   private readonly payrollDetailsLoaded = new Set<string>();
   private readonly lastMonthGrossSalaryCache = new Map<string, number>();
   private readonly approvalOverrides = signal<Map<string, boolean>>(new Map());
@@ -459,9 +457,8 @@ export class AddPayrollProcessComponent implements OnInit {
       return;
     }
 
-    this.loadWithholdingTaxes();
     this.loadLoanAdvances();
-    this.loadOvertimeRecords();
+    this.loadPayrollCommissions();
     this.loadEmployees();
   }
 
@@ -621,11 +618,17 @@ export class AddPayrollProcessComponent implements OnInit {
 
   onSelectedMonthChange(value: string | number): void {
     this.selectedMonth.set(Number(value));
+    if (!this.editingPayrollId()) {
+      this.loadPayrollCommissions();
+    }
     this.refreshPayrollRows();
   }
 
   onSelectedYearChange(value: string | number): void {
     this.selectedYear.set(Number(value));
+    if (!this.editingPayrollId()) {
+      this.loadPayrollCommissions();
+    }
     this.refreshPayrollRows();
   }
 
@@ -1529,40 +1532,116 @@ export class AddPayrollProcessComponent implements OnInit {
     });
   }
 
-  private loadOvertimeRecords(): void {
-    this.overtimeListService.fetchOvertimeList().subscribe({
-      next: (records) => {
-        this.overtimeRecords.set(records);
+  private refreshPayrollRows(): void {
+    this.rowCache.set(new Map());
+    if (this.employeeSummaries().length > 0) {
+      this.loadCurrentPageDetails();
+    }
+  }
+
+  private loadPayrollCommissions(): void {
+    const requestVersion = ++this.commissionRequestVersion;
+    const period = this.getSelectedPayrollMonth();
+    this.payrollCommissionByEmployee.clear();
+    const url = publicApiUrl(
+      `commission-payable-for-payroll?period=${encodeURIComponent(period)}`,
+      AHCP_API_BASE_URL,
+    );
+
+    this.http.get<unknown>(url).subscribe({
+      next: (response) => {
+        if (requestVersion !== this.commissionRequestVersion) {
+          return;
+        }
+        const commissions = this.mapPayrollCommissionResponse(response);
+        if (commissions === null) {
+          void this.alertService.error(
+            'Commission Unavailable',
+            'Commission amounts could not be loaded because the API response was invalid.',
+          );
+          return;
+        }
+
+        for (const [key, amount] of commissions) {
+          this.payrollCommissionByEmployee.set(key, amount);
+        }
         this.rowCache.update((cache) => {
           const next = new Map(cache);
-          for (const [apiId, row] of next) {
-            next.set(apiId, this.recalculateRow({
-              ...row,
-              overtimeHours: sumSubmittedOvertimeHours(
-                records,
-                [row.employeeCode, row.apiId],
-                this.getSelectedPayrollMonth(),
-              ),
-            }));
+          for (const [id, row] of next) {
+            next.set(
+              id,
+              this.recalculateRow({
+                ...row,
+                commission: this.payrollCommissionFor(row.employeeCode, row.apiId),
+              }),
+            );
           }
           return next;
         });
         this.cdr.markForCheck();
       },
       error: (error: unknown) => {
+        if (requestVersion !== this.commissionRequestVersion) {
+          return;
+        }
         void this.alertService.error(
-          'Overtime Data Unavailable',
-          formatApiErrorMessage(error, 'Submitted overtime hours could not be loaded.'),
+          'Commission Unavailable',
+          formatApiErrorMessage(error, `Commission amounts for ${period} could not be loaded.`),
         );
       },
     });
   }
 
-  private refreshPayrollRows(): void {
-    this.rowCache.set(new Map());
-    if (this.employeeSummaries().length > 0) {
-      this.loadCurrentPageDetails();
+  private mapPayrollCommissionResponse(response: unknown): Map<string, number> | null {
+    if (
+      typeof response !== 'object' ||
+      response === null ||
+      Array.isArray(response) ||
+      (response as Record<string, unknown>)['status'] === false
+    ) {
+      return null;
     }
+
+    const data = (response as Record<string, unknown>)['data'];
+    if (!Array.isArray(data)) {
+      return null;
+    }
+
+    const commissions = new Map<string, number>();
+    for (const item of data) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+        return null;
+      }
+
+      const record = item as Record<string, unknown>;
+      const employeeId = String(record['employee_id'] ?? '').trim();
+      const employeeCode = String(record['employee_code'] ?? '').trim();
+      const rawAmount = record['total_commission'];
+      const amount =
+        typeof rawAmount === 'number' ||
+        (typeof rawAmount === 'string' && rawAmount.trim() !== '')
+          ? Number(rawAmount)
+          : Number.NaN;
+      if ((!employeeId && !employeeCode) || !Number.isFinite(amount)) {
+        return null;
+      }
+
+      if (employeeId) {
+        commissions.set(`id:${employeeId}`, amount);
+      }
+      if (employeeCode) {
+        commissions.set(`code:${employeeCode.toLowerCase()}`, amount);
+      }
+    }
+    return commissions;
+  }
+
+  private payrollCommissionFor(employeeCode: string, employeeId: string): number {
+    return (
+      this.payrollCommissionByEmployee.get(`code:${employeeCode.trim().toLowerCase()}`) ??
+      this.payrollCommissionByEmployee.get(`id:${employeeId.trim()}`) ??
+      0
+    );
   }
 
   private loadCurrentPageDetails(): void {
@@ -1655,7 +1734,10 @@ export class AddPayrollProcessComponent implements OnInit {
       grossSalaryInCash: 0,
       grossSalaryInBank: 0,
       childBenefits: 0,
-      commission: 0,
+      commission: this.payrollCommissionFor(
+        record.EmployeeCode,
+        this.resolveEmployeeKey(record),
+      ),
       paymentMode: '',
       medicalAllowance: 0,
       allowedLiters: 0,
@@ -1744,7 +1826,10 @@ export class AddPayrollProcessComponent implements OnInit {
       grossSalaryInCash: grossSalaryBreakdown.grossSalaryInCash,
       grossSalaryInBank: grossSalaryBreakdown.grossSalaryInBank,
       childBenefits: 0,
-      commission: 0,
+      commission: this.payrollCommissionFor(
+        employeeCode,
+        record.apiId ?? record.EmployeeCode,
+      ),
       paymentMode,
       medicalAllowance,
       allowedLiters,
@@ -1755,11 +1840,7 @@ export class AddPayrollProcessComponent implements OnInit {
       otherAllowances: this.parseAmount(remuneration?.otherAllowances ?? 0),
       bonus: 0,
       lastMonthGrossSalary,
-      overtimeHours: sumSubmittedOvertimeHours(
-        this.overtimeRecords(),
-        [employeeCode, record.apiId ?? ''],
-        this.getSelectedPayrollMonth(),
-      ),
+      overtimeHours: 0,
       overtime: 0,
       providentFund: 0,
       providentFundEmployer: 0,
@@ -1878,25 +1959,6 @@ export class AddPayrollProcessComponent implements OnInit {
       costToCompany,
       taxDeduction,
     };
-  }
-
-  private loadWithholdingTaxes(): void {
-    this.withholdingTaxService.fetchWithholdingTaxes().subscribe({
-      next: (brackets) => {
-        this.withholdingTaxBrackets.set(brackets);
-        this.rowCache.update((cache) => {
-          const next = new Map(cache);
-          for (const [id, row] of next) {
-            next.set(id, this.recalculateRow(row));
-          }
-          return next;
-        });
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        // Payroll remains usable when withholding tax setup is unavailable.
-      },
-    });
   }
 
   private getPayrollAsOfDate(): Date {
