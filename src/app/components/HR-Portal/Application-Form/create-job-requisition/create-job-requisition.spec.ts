@@ -107,6 +107,18 @@ describe('CreateJobRequisitionComponent validation', () => {
     expect(remuneration.childBenefit).toBe('2500');
   });
 
+  it('disables and clears allowance values when allowances are not applicable', () => {
+    const allowanceComponent = component as any;
+    allowanceComponent.childBenefit.set('2500');
+    allowanceComponent.onAllowancesApplicableChange('No');
+
+    const remuneration = allowanceComponent.buildRemunerationPayload();
+
+    expect(remuneration.allowancesApplicable).toBe('No');
+    expect(remuneration.childBenefit).toBe('');
+    expect(allowanceComponent.areAllowancesEnabled()).toBeFalse();
+  });
+
   it('does not require payment-related fields when submitting the application', () => {
     (component as unknown as { paymentMode: { set: (value: string) => void } }).paymentMode.set('Bank');
     (component as unknown as { validationSubmitted: { set: (value: boolean) => void } }).validationSubmitted.set(true);

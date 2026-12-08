@@ -1037,8 +1037,8 @@ export class ApplicationFormService {
       return defaultValue;
     };
 
-    const eobiValue = toApiNumber(remuneration.eobiApplicable);
-    const eobiIsApplicable = typeof eobiValue === 'number' && eobiValue > 0;
+    const overtimeRate = toApiNumber(remuneration.eobiApplicable);
+    const allowancesAreApplicable = toApiFlag(remuneration.allowancesApplicable);
 
     const toLoginStatusNumber = (): number => {
       const raw = String(login.status ?? '').trim();
@@ -1121,8 +1121,8 @@ export class ApplicationFormService {
       maximumLoanCapacity: maximumLoanCapacity.trim() || null,
       maximumAdvanceCapacity: toNullableApiNumber(remuneration.maximumAdvanceCapacity),
       overTimeApplicable: toApiNumber(remuneration.overTimeApplicable),
-      allowancesApplicable: eobiValue,
-      eobiApplicable: eobiIsApplicable,
+      allowancesApplicable: overtimeRate,
+      eobiApplicable: allowancesAreApplicable,
       providentApplicable: toApiFlag(remuneration.providentApplicable),
       socialSecurityApplicable: toApiFlag(remuneration.socialSecurityApplicable),
       fuelLimit: this.parseFuelLimitForApi(remuneration.fuelLimit),
@@ -2380,6 +2380,13 @@ export class ApplicationFormService {
       overTimeRaw.trim() !== '' && Number.isFinite(Number(overTimeRaw))
         ? overTimeRaw
         : this.yesNoFromApi(overTimeRaw);
+    const storedAllowancesApplicable = this.yesNoFromApi(
+      pickRem('eobiApplicable', 'eobi_applicable'),
+    );
+    const legacyAllowancesValue = pickRem('allowancesApplicable', 'allowances_applicable');
+    const legacyAllowancesApplicable = /^(yes|no|true|false)$/i.test(legacyAllowancesValue)
+      ? this.yesNoFromApi(legacyAllowancesValue)
+      : '';
     const apiMaximumLoanCapacity = pickRem('maximumLoanCapacity', 'maximum_loan_capacity');
     const maximumLoanAllowed = pickRem('maximumLoanAllowed', 'maximum_loan_allowed');
     const legacyLoanAmountAllowed = pickRem('loanAmountAllowed', 'loan_amount_allowed');
@@ -2491,9 +2498,7 @@ export class ApplicationFormService {
         ),
         otherAllowances: asNumberString(pickRem('otherAllowances', 'other_allowances')),
         allowancesApplicable:
-          this.yesNoFromApi(pickRem('eobiApplicable', 'eobi_applicable')) ||
-          this.yesNoFromApi(pickRem('allowancesApplicable', 'allowances_applicable')) ||
-          'Yes',
+          storedAllowancesApplicable || legacyAllowancesApplicable || 'Yes',
         cashSalaryPercentage:
           pickRem('cashSalaryPercentage', 'cash_salary_percentage') ||
           pickRem('percentageOfSalaryInCash', 'percentage_of_salary_in_cash'),

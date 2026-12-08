@@ -87,23 +87,37 @@ describe('ApplicationFormService', () => {
     request.flush({ id: 1 });
   });
 
-  it('saves the numeric overtime rate as allowancesApplicable', () => {
+  it('saves the overtime rate and allowance applicability independently', () => {
     const record = (service as any).mapApiItemToFullRecord({});
     record.detail.remuneration.eobiApplicable = '125.5';
+    record.detail.remuneration.allowancesApplicable = 'No';
     const payload = service.buildFlatEmployeeProfilePayload(record.detail);
     const serializedPayload = (service as any).serializeEmployeeProfilePayload(payload);
 
     expect(payload.allowancesApplicable).toBe(125.5);
+    expect(payload.eobiApplicable).toBeFalse();
     expect(serializedPayload.allowancesApplicable).toBe(125.5);
+    expect(serializedPayload.eobiApplicable).toBeFalse();
     expect(serializedPayload.remuneration.allowancesApplicable).toBe(125.5);
+    expect(serializedPayload.remuneration.eobiApplicable).toBeFalse();
   });
 
-  it('loads numeric allowancesApplicable as the overtime rate', () => {
+  it('loads the allowance dropdown separately from the overtime rate', () => {
     const record = (service as any).mapApiItemToFullRecord({
-      remuneration: { allowancesApplicable: 0, eobiApplicable: false },
+      remuneration: { allowancesApplicable: 125.5, eobiApplicable: false },
     });
 
-    expect(record.detail.remuneration.eobiApplicable).toBe('0');
+    expect(record.detail.remuneration.eobiApplicable).toBe('125.5');
+    expect(record.detail.remuneration.allowancesApplicable).toBe('No');
+  });
+
+  it('does not interpret the legacy numeric overtime rate as the allowance dropdown value', () => {
+    const record = (service as any).mapApiItemToFullRecord({
+      remuneration: { allowancesApplicable: 125.5 },
+    });
+
+    expect(record.detail.remuneration.eobiApplicable).toBe('125.5');
+    expect(record.detail.remuneration.allowancesApplicable).toBe('Yes');
   });
 
   it('continues from the intended sequence when the list includes a later outlier cluster', () => {

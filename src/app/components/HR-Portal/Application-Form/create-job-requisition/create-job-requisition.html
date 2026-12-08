@@ -986,6 +986,16 @@
           </div>
 
           <div class="cjr-row">
+            <label>Allowances Applicable:</label>
+            <select [ngModel]="allowancesApplicable()" (ngModelChange)="onAllowancesApplicableChange($event)"
+              (blur)="touch('allowancesApplicable')">
+              <option value="">No Selection</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </div>
+
+          <div class="cjr-row">
             <label>Provident Fund:</label>
             <select [ngModel]="providentApplicable()" (ngModelChange)="providentApplicable.set($event)"
               (blur)="touch('providentApplicable')">
