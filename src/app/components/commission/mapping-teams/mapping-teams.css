@@ -332,6 +332,11 @@
   z-index: 1;
 }
 
+.mapping-table tbody tr.mapping-row--search-up td {
+  position: relative;
+  z-index: 2;
+}
+
 .mapping-code {
   color: #0b3156 !important;
   font-weight: 700;
@@ -402,7 +407,7 @@
   box-shadow: 0 8px 20px rgba(23, 43, 69, 0.16);
 }
 
-.mapping-row--last .mapping-search-results {
+.mapping-row--search-up .mapping-search-results {
   top: auto;
   bottom: 38px;
 }

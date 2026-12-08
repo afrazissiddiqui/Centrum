@@ -265,6 +265,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
   protected readonly advancePercentAllowed = signal('');
   protected readonly overTimeApplicable = signal('0');
   protected readonly medicalAllowances = signal('');
+  protected readonly childBenefit = signal('');
   protected readonly fuelAllowances = signal('');
   protected readonly mobileAllowances = signal('');
   protected readonly carAllowances = signal('');
@@ -420,6 +421,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
     }
 
     this.medicalAllowances.set('');
+    this.childBenefit.set('');
     this.mobileAllowances.set('');
     this.carAllowances.set('');
     this.otherAllowances.set('');
@@ -721,6 +723,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
       remainingLeaves: this.totalRemainingLeaves(),
       totalLeaves: '',
       medicalAllowances: this.areAllowancesEnabled() ? this.medicalAllowances() : '',
+      childBenefit: this.areAllowancesEnabled() ? this.childBenefit() : '',
       fuelAllowances: this.fuelAllowances(),
       mobileAllowances: this.areAllowancesEnabled() ? this.mobileAllowances() : '',
       carAllowances: this.areAllowancesEnabled() ? this.carAllowances() : '',
@@ -2216,10 +2219,12 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
     this.overTimeApplicable.set(this.normalizeExtraWorkingDays(remuneration.overTimeApplicable));
     this.fuelAllowances.set(this.remunerationValue(remuneration.fuelAllowances));
     if (this.areAllowancesEnabled()) {
+      this.childBenefit.set(this.remunerationValue(remuneration.childBenefit));
       this.mobileAllowances.set(this.remunerationValue(remuneration.mobileAllowances));
       this.carAllowances.set(this.remunerationValue(remuneration.carAllowances));
       this.otherAllowances.set(this.remunerationValue(remuneration.otherAllowances));
     } else {
+      this.childBenefit.set('');
       this.mobileAllowances.set('');
       this.carAllowances.set('');
       this.otherAllowances.set('');

@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, CUSTOM_ELEMENTS_SCHEMA, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { publicApiUrl } from '../../../config/api.config';
+import { ApplicationFormService } from '../../../services/application-form.service';
 
 type MappingTabKey = 'sap' | 'executive' | 'production' | 'assembly';
 
@@ -72,8 +73,10 @@ const COMMISSION_SCHEME_LIST_URL = publicApiUrl('commission-scheme-list');
 })
 export class MappingTeamsComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly applicationFormService = inject(ApplicationFormService);
   private newExecutiveRowCounter = 0;
   private hasInitializedExecutiveDateRange = false;
+  private assemblyEmployeesLoaded = false;
   private executiveSalesByBranch = new Map<string, number | null>();
 
   readonly tabs: MappingTab[] = [
@@ -138,6 +141,9 @@ export class MappingTeamsComponent implements OnInit {
   readonly loadError = signal('');
   readonly activePayrollSearch = signal('');
   readonly payrollEmployees = signal<MappingEmployeeOption[]>([]);
+  readonly assemblyEmployees = signal<MappingEmployeeOption[]>([]);
+  readonly isLoadingAssemblyEmployees = signal(false);
+  readonly assemblyEmployeeLoadError = signal('');
   readonly commissionSchemes = signal<CommissionSchemeOption[]>([]);
   readonly commissionSchemeCodes = signal<Record<'sap' | 'executive' | 'production' | 'assembly', string>>({
     sap: '',
@@ -347,6 +353,7 @@ export class MappingTeamsComponent implements OnInit {
             }
             nextRows.assembly = assemblyRows.map((row) => ({
               ...row,
+              assignmentOptions: this.assemblyEmployeesLoaded ? this.assemblyEmployees() : row.assignmentOptions,
               effectiveFromValue: this.assemblyFromDate(),
               effectiveFrom: this.formatEffectiveDate(this.assemblyFromDate()),
               effectiveToValue: this.assemblyToDate() || undefined,
@@ -395,6 +402,50 @@ export class MappingTeamsComponent implements OnInit {
     this.notice.set('');
     this.clearValidationResult();
     this.loadMappings(undefined, true);
+    if (tab === 'assembly') {
+      this.loadAssemblyEmployees();
+    }
+  }
+
+  private loadAssemblyEmployees(): void {
+    if (this.assemblyEmployeesLoaded || this.isLoadingAssemblyEmployees()) {
+      return;
+    }
+
+    this.isLoadingAssemblyEmployees.set(true);
+    this.assemblyEmployeeLoadError.set('');
+    this.applicationFormService.fetchEmployeeProfiles().subscribe({
+      next: (records) => {
+        const seenEmployees = new Set<string>();
+        const employees = records.flatMap((record) => {
+          const code = record.EmployeeCode.trim();
+          const name = record.EmployeeName.trim();
+          const id = record.apiId?.trim() || code;
+          const label = [code, name].filter(Boolean).join(' · ');
+          const key = code || id;
+          if (!key || !label || seenEmployees.has(key)) {
+            return [];
+          }
+
+          seenEmployees.add(key);
+          return [{ id, code, label, ...(record.Branch ? { branch: record.Branch } : {}) }];
+        });
+
+        this.assemblyEmployees.set(employees);
+        this.assemblyEmployeesLoaded = true;
+        this.rowsByTab.update((rowsByTab) => ({
+          ...rowsByTab,
+          assembly: rowsByTab.assembly.map((row) => ({ ...row, assignmentOptions: employees })),
+        }));
+        this.isLoadingAssemblyEmployees.set(false);
+      },
+      error: (error: unknown) => {
+        this.assemblyEmployeeLoadError.set(
+          this.apiErrorMessage(error, 'Unable to load employees from Application Form. Please try again.'),
+        );
+        this.isLoadingAssemblyEmployees.set(false);
+      },
+    });
   }
 
   selectCommissionScheme(code: string): void {
@@ -557,10 +608,11 @@ export class MappingTeamsComponent implements OnInit {
 
   filteredPayrollEmployees(row: MappingRow): MappingEmployeeOption[] {
     const query = row.assignment.trim().toLowerCase();
+    const employees = this.selectedTab() === 'assembly' ? this.assemblyEmployees() : row.assignmentOptions;
     if (!query) {
-      return row.assignmentOptions.slice(0, 8);
+      return employees.slice(0, 8);
     }
-    return row.assignmentOptions
+    return employees
       .filter((option) => `${option.label} ${option.code} ${option.id}`.toLowerCase().includes(query))
       .slice(0, 8);
   }
@@ -1154,7 +1206,8 @@ export class MappingTeamsComponent implements OnInit {
   }
 
   private updateRowAssignment(row: MappingRow, assignment: string): MappingRow {
-    const employee = row.assignmentOptions.find((option) => option.label === assignment);
+    const employees = row.tabType === 'assembly' ? this.assemblyEmployees() : row.assignmentOptions;
+    const employee = employees.find((option) => option.label === assignment);
     const isMatchedEmployee = Boolean(employee);
     const branch = employee?.branch || row.branch;
     return {

@@ -360,6 +360,7 @@ export interface EmployeeProfileRemunerationPayload {
   socialSecurityApplicable: string;
   fuelLimit: string;
   medicalAllowances: string;
+  childBenefit: string;
   fuelAllowances: string;
   mobileAllowances: string;
   carAllowances: string;
@@ -432,6 +433,7 @@ export interface EmployeeProfileAddPayload {
   providentApplicable: boolean;
   socialSecurityApplicable: boolean;
   medicalAllowances: number | string;
+  childBenefit: number | string;
   fuelAllowances: number | string | null;
   mobileAllowances: number | string;
   carAllowances: number | string;
@@ -1136,6 +1138,7 @@ export class ApplicationFormService {
       ),
       leaveEligibilityCriteria: toNullableString(remuneration.leaveEligibilityCriteria),
       medicalAllowances: toApiNumber(remuneration.medicalAllowances),
+      childBenefit: toApiNumber(remuneration.childBenefit || ''),
       fuelAllowances: toNullableApiNumber(remuneration.fuelAllowances),
       mobileAllowances: toApiNumber(remuneration.mobileAllowances),
       carAllowances: toApiNumber(remuneration.carAllowances),
@@ -1335,6 +1338,7 @@ export class ApplicationFormService {
       leavesAvailed: payload.leavesAvailed,
       remainingLeaves: payload.remainingLeaves,
       medicalAllowances: payload.medicalAllowances,
+      childBenefit: payload.childBenefit,
       fuelAllowances: payload.fuelAllowances,
       mobileAllowances: payload.mobileAllowances,
       carAllowances: payload.carAllowances,

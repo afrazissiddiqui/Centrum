@@ -1027,6 +1027,13 @@
           </div>
 
           <div class="cjr-row">
+            <label>Child Benefit:</label>
+            <input type="text" inputmode="decimal" [ngModel]="childBenefit()"
+              (ngModelChange)="onNumericOnlyChange($event, childBenefit)" (keydown)="onDecimalKeyDown($event)"
+              [disabled]="!areAllowancesEnabled()" (blur)="touch('childBenefit')" />
+          </div>
+
+          <div class="cjr-row">
             <label>Mobile Allowances:</label>
             <input type="text" inputmode="decimal" [ngModel]="mobileAllowances()"
               (ngModelChange)="onNumericOnlyChange($event, mobileAllowances)" (keydown)="onDecimalKeyDown($event)"

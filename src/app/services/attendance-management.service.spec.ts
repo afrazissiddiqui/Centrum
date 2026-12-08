@@ -680,6 +680,40 @@ describe('AttendanceManagementService calculated working hours', () => {
     expect(service.slots()[0].punchCount).toBe(4);
   });
 
+  it('matches a punch card number to the employee code through the profile external card number', () => {
+    employeeRecords = [{
+      EmployeeCode: '96',
+      EmployeeName: 'Profile Employee',
+      ExtEmpNo: '9',
+      Department: '',
+      EmployeeNature: '',
+      Designation: '',
+      ReportingManager: '',
+      EmploymentType: '',
+      EmploymentStatus: '',
+      EmploymentCategory: '',
+      status: 'Active',
+    }];
+
+    service.loadSession({ mode: 'date', date: '2026-09-01' }).subscribe();
+    const request = httpMock.expectOne((req) => req.url.includes('/api/attendance-raw-punch-list'));
+    request.flush(JSON.stringify({
+      data: [{
+        card_no: '9',
+        date: '2026-09-01',
+        punch_in: '09:00:00',
+        punch_out: '17:00:00',
+      }],
+    }));
+
+    expect(service.slots()).toHaveLength(1);
+    expect(service.slots()[0]).toMatchObject({
+      displayId: 'Emp-00000096',
+      employeeName: 'Profile Employee',
+      status: 'Present',
+    });
+  });
+
   it('fetches all employees for a date range when no user ID is provided', () => {
     let loaded = false;
     service.loadSession({

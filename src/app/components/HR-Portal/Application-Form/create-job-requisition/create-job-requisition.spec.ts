@@ -96,6 +96,17 @@ describe('CreateJobRequisitionComponent validation', () => {
     expect((component as any).leaveManagementRows()[0]).toEqual(unannouncedRow);
   });
 
+  it('includes Child Benefit in the remuneration payload', () => {
+    (component as unknown as { allowancesApplicable: { set: (value: string) => void } }).allowancesApplicable.set('Yes');
+    (component as unknown as { childBenefit: { set: (value: string) => void } }).childBenefit.set('2500');
+
+    const remuneration = (component as unknown as {
+      buildRemunerationPayload: () => { childBenefit: string };
+    }).buildRemunerationPayload();
+
+    expect(remuneration.childBenefit).toBe('2500');
+  });
+
   it('does not require payment-related fields when submitting the application', () => {
     (component as unknown as { paymentMode: { set: (value: string) => void } }).paymentMode.set('Bank');
     (component as unknown as { validationSubmitted: { set: (value: boolean) => void } }).validationSubmitted.set(true);

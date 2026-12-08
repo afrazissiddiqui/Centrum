@@ -6,8 +6,8 @@ import { MappingTeamsComponent } from './mapping-teams';
 
 const mappingListUrl = (fromDate = '2026-11-01', toDate = '2026-12-03', tab = 'sap', schemeCode = '') => {
   const params = new URLSearchParams();
+  params.set('tab', tab);
   if (tab === 'production') {
-    params.set('tab', tab);
     params.set('from_date', fromDate);
     params.set('to_date', toDate);
     if (schemeCode) {
@@ -16,9 +16,6 @@ const mappingListUrl = (fromDate = '2026-11-01', toDate = '2026-12-03', tab = 's
   } else {
     if (schemeCode) {
       params.set('scheme_code', schemeCode);
-    }
-    if (tab !== 'sap') {
-      params.set('tab', tab);
     }
     params.set('from_date', fromDate);
     params.set('to_date', toDate);
@@ -598,6 +595,17 @@ describe('MappingTeamsComponent', () => {
     httpMock.expectOne(mappingListUrl()).flush({ status: true, data: [], employees: [] });
 
     component.selectTab('assembly');
+    httpMock.expectOne(publicApiUrl('employee-profile-list')).flush({
+      status: true,
+      data: [
+        {
+          id: 500,
+          employee_code: 'EMP-0500',
+          employee_name: 'Sara Ali',
+          branch_location: 'DHA',
+        },
+      ],
+    });
     const assemblyRows = {
       status: true,
       data: [
@@ -608,6 +616,20 @@ describe('MappingTeamsComponent', () => {
           sap_teams: 'Assembly Team A',
           total_delivery: 200,
           effective_delivery: 999,
+        },
+        {
+          id: 21,
+          tab_type: 'assembly',
+          sap_id: 'SAP-21',
+          sap_teams: 'Assembly Team B',
+          total_delivery: 100,
+        },
+        {
+          id: 22,
+          tab_type: 'assembly',
+          sap_id: 'SAP-22',
+          sap_teams: 'Assembly Team C',
+          total_delivery: 50,
         },
       ],
       employees: [],
@@ -623,6 +645,26 @@ describe('MappingTeamsComponent', () => {
       .expectOne(mappingListUrl('', '', 'assembly', 'SCH-ASSEMBLY-01'))
       .flush(assemblyRows);
     fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelectorAll('tbody tr')[1].classList.contains('mapping-row--search-up'),
+    ).toBe(true);
+
+    const employeeSearch = fixture.nativeElement.querySelector(
+      'input[aria-label="Employee for SAP-20"]',
+    ) as HTMLInputElement;
+    expect(employeeSearch).not.toBeNull();
+    employeeSearch.dispatchEvent(new Event('focus'));
+    employeeSearch.value = 'Sara';
+    employeeSearch.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const employeeOption = fixture.nativeElement.querySelector(
+      '.mapping-search-option',
+    ) as HTMLButtonElement;
+    expect(employeeOption.textContent).toContain('EMP-0500 · Sara Ali');
+    employeeOption.click();
+    fixture.detectChanges();
+    expect(component.rowsByTab().assembly[0].assignment).toBe('EMP-0500 · Sara Ali');
+    expect(component.rowsByTab().assembly[0].employeeId).toBe('500');
 
     const deliveryCells: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll(
       'tbody tr td.numeric-cell',
@@ -639,6 +681,8 @@ describe('MappingTeamsComponent', () => {
     expect(assemblyMapping?.['scheme_id']).toBe(105);
     expect(assemblyMapping?.['total_delivery']).toBe(200);
     expect(assemblyMapping?.['effective_delivery']).toBe(25);
+    expect(assemblyMapping?.['employee_id']).toBe(500);
+    expect(assemblyMapping?.['assignment_value']).toBe('EMP-0500');
     saveRequest.flush({ status: true });
   });
 
@@ -980,6 +1024,20 @@ describe('MappingTeamsComponent', () => {
     }));
 
     component.selectTab('assembly');
+    httpMock.expectOne(mappingListUrl('', '', 'assembly')).flush({
+      status: true,
+      data: [
+        {
+          id: 'assembly-a',
+          tab_type: 'assembly',
+          code: 'Team A',
+          source_label: 'Assembly North',
+          employees: 'Bilal Siddiqui',
+        },
+      ],
+      employees: [],
+    });
+    httpMock.expectOne(publicApiUrl('employee-profile-list')).flush({ status: true, data: [] });
 
     expect(component.activeTab().title).toBe('Assembly Teams');
     expect(component.visibleRows().length).toBe(1);

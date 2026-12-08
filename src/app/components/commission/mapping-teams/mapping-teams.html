@@ -26,6 +26,9 @@
   @if (loadError()) {
     <div class="notice notice--error" role="alert">{{ loadError() }}</div>
   }
+  @if (selectedTab() === 'assembly' && assemblyEmployeeLoadError()) {
+    <div class="notice notice--error" role="alert">{{ assemblyEmployeeLoadError() }}</div>
+  }
   @if (validationMessage()) {
     <div
       class="notice"
@@ -246,11 +249,46 @@
             </tr>
           } @else {
             @for (row of visibleRows(); track row.id) {
-              <tr [class.mapping-row--last]="$last">
+              <tr
+                [class.mapping-row--last]="$last"
+                [class.mapping-row--search-up]="$index >= visibleRows().length - 2"
+              >
                 @if (selectedTab() === 'assembly') {
                   <td class="mapping-code">{{ row.code }}</td>
                   <td>{{ row.source }}</td>
-                  <td>{{ row.assignment || 'Unmapped' }}</td>
+                  <td>
+                    <div class="mapping-search">
+                      <input
+                        class="mapping-search-input"
+                        type="text"
+                        [attr.aria-label]="'Employee for ' + row.code"
+                        [ngModel]="row.assignment"
+                        (ngModelChange)="updateAssignment(row.id, $event)"
+                        (focus)="activePayrollSearch.set(row.id)"
+                        (blur)="activePayrollSearch.set('')"
+                        placeholder="Search Employee..."
+                        autocomplete="off"
+                      />
+                      @if (activePayrollSearch() === row.id) {
+                        <div class="mapping-search-results" role="listbox">
+                          @for (option of filteredPayrollEmployees(row); track option.id || option.label) {
+                            <button
+                              type="button"
+                              class="mapping-search-option"
+                              (mousedown)="$event.preventDefault()"
+                              (click)="selectPayrollEmployee(row.id, option)"
+                            >
+                              {{ option.label }}
+                            </button>
+                          } @empty {
+                            <span class="mapping-search-empty">
+                              {{ isLoadingAssemblyEmployees() ? 'Loading employees...' : 'No employee found' }}
+                            </span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </td>
                   <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
                   <td class="numeric-cell">
                     {{ formatAssemblyEffectiveDelivery(row.totalSales, row.affectedSales) }}

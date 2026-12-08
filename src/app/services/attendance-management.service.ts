@@ -1164,7 +1164,11 @@ function buildEmployeeAttendanceIndex(employees: ApplicationFormRecord[]): Emplo
       canonical,
       employeeCode || rawUserId,
       employeeName,
-      rawUserId ? [rawUserId] : [],
+      [
+        rawUserId,
+        employee.ExtEmpNo,
+        employee.detail?.loginDetails.legacyCode,
+      ],
     );
   }
 
