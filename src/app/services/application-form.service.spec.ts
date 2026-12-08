@@ -194,6 +194,15 @@ describe('ApplicationFormService', () => {
     expect(record.detail.remuneration.childBenefit).toBe('250');
   });
 
+  it('sends child benefit using the backend remuneration key', () => {
+    const record = (service as any).mapApiItemToFullRecord({});
+    record.detail.remuneration.childBenefit = '100';
+    const payload = service.buildFlatEmployeeProfilePayload(record.detail);
+    const serializedPayload = (service as any).serializeEmployeeProfilePayload(payload);
+
+    expect(serializedPayload.remuneration.child_benifits).toBe(100);
+  });
+
   it('uses branchLocation, not branchName, for the profile Branch dropdown', () => {
     const expectedBranches = [
       ['1', '1', 'DHA'],

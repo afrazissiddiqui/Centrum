@@ -1339,6 +1339,7 @@ export class ApplicationFormService {
       remainingLeaves: payload.remainingLeaves,
       medicalAllowances: payload.medicalAllowances,
       childBenefit: payload.childBenefit,
+      child_benifits: payload.childBenefit,
       fuelAllowances: payload.fuelAllowances,
       mobileAllowances: payload.mobileAllowances,
       carAllowances: payload.carAllowances,
