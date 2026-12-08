@@ -201,7 +201,7 @@ export class CommissionRegisterComponent implements OnInit {
       return;
     }
     const apiStatus = status === 'Rejected' ? 'Reject' : status;
-    const url = apiUrl('commission-register-status', '/centrum-api');
+    const url = publicApiUrl('commission-register-status');
     this.statusUpdatingIds.update((ids) => [...ids, record.id]);
     this.statusError.set('');
     this.http.post<unknown>(url, {
