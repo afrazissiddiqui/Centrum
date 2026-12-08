@@ -34,6 +34,9 @@
   @if (loadError()) {
     <div class="notice notice--error" role="alert">{{ loadError() }}</div>
   }
+  @if (statusError()) {
+    <div class="notice notice--error" role="alert">{{ statusError() }}</div>
+  }
 
   <section class="register-summary" aria-label="Commission totals">
     <article class="summary-card">
@@ -176,6 +179,7 @@
                       [attr.aria-label]="'Status for ' + record.employee"
                       [ngModel]="record.status"
                       (ngModelChange)="setEmployeeStatus(record, $event)"
+                      [disabled]="isEmployeeStatusUpdating(record.id)"
                       (click)="$event.stopPropagation()"
                       (keydown)="$event.stopPropagation()"
                     >

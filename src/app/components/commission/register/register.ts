@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, CUSTOM_ELEMENTS_SCHEMA, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { publicApiUrl } from '../../../config/api.config';
+import { apiUrl, publicApiUrl } from '../../../config/api.config';
 
 interface CommissionEmployeeRecord {
   id: string;
@@ -97,6 +97,8 @@ export class CommissionRegisterComponent implements OnInit {
   readonly selectedEmployeeId = signal<string | null>(null);
   readonly selectedDetails = signal<CommissionDetail[]>([]);
   readonly notice = signal('');
+  readonly statusError = signal('');
+  readonly statusUpdatingIds = signal<string[]>([]);
   readonly isLoading = signal(true);
   readonly loadError = signal('');
   readonly isLoadingDetails = signal(false);
@@ -182,15 +184,62 @@ export class CommissionRegisterComponent implements OnInit {
   }
 
   setEmployeeStatus(record: CommissionEmployeeRecord, status: string): void {
-    if (!this.statusOptions.includes(status)) {
+    if (
+      !this.statusOptions.includes(status) ||
+      this.statusUpdatingIds().includes(record.id) ||
+      record.status === status
+    ) {
       return;
     }
-    this.employees.update((records) =>
-      records.map((item) => item.id === record.id ? { ...item, status } : item),
-    );
-    this.openStatusMenuId.set(null);
-    this.notice.set(`${record.employee}'s commission status changed to ${status}.`);
-    this.refreshSelectedEmployee();
+    if (!record.employeeCode) {
+      this.statusError.set(`Unable to update ${record.employee}'s commission status: employee code is missing.`);
+      return;
+    }
+    const employeeId = Number(record.id);
+    if (!Number.isSafeInteger(employeeId) || employeeId <= 0) {
+      this.statusError.set(`Unable to update ${record.employee}'s commission status: employee ID is invalid.`);
+      return;
+    }
+    const apiStatus = status === 'Rejected' ? 'Reject' : status;
+    const url = apiUrl('commission-register-status', '/centrum-api');
+    this.statusUpdatingIds.update((ids) => [...ids, record.id]);
+    this.statusError.set('');
+    this.http.post<unknown>(url, {
+     employee_id: Number(record.id), 
+     employee_code: record.employeeCode,
+      status: apiStatus,
+      period: this.period(),
+      from_date: this.fromDate(),
+      to_date: this.toDate(),
+    }).subscribe({
+      next: (response) => {
+        this.finishStatusUpdate(record.id);
+        if (this.isRecord(response) && response['status'] === false) {
+          this.statusError.set(
+            this.apiMessage(response) || `Unable to update ${record.employee}'s commission status.`,
+          );
+          return;
+        }
+        this.employees.update((records) =>
+          records.map((item) => item.id === record.id ? { ...item, status } : item),
+        );
+        this.openStatusMenuId.set(null);
+        this.notice.set(`${record.employee}'s commission status changed to ${status}.`);
+        this.refreshSelectedEmployee();
+        this.loadRegister();
+        this.loadPayableCommissions();
+      },
+      error: (error: unknown) => {
+        this.finishStatusUpdate(record.id);
+        this.statusError.set(
+          this.apiErrorMessage(error, `Unable to update ${record.employee}'s commission status.`),
+        );
+      },
+    });
+  }
+
+  isEmployeeStatusUpdating(recordId: string): boolean {
+    return this.statusUpdatingIds().includes(recordId);
   }
 
   toggleStatusMenu(recordId: string): void {
@@ -409,6 +458,10 @@ export class CommissionRegisterComponent implements OnInit {
     if (nextEmployee.id !== currentId) {
       this.selectEmployee(nextEmployee);
     }
+  }
+
+  private finishStatusUpdate(recordId: string): void {
+    this.statusUpdatingIds.update((ids) => ids.filter((id) => id !== recordId));
   }
 
   private reloadForDateRange(): void {

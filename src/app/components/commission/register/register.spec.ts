@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { publicApiUrl } from '../../../config/api.config';
+import { apiUrl, publicApiUrl } from '../../../config/api.config';
 import { CommissionRegisterComponent } from './register';
 
 const registerListUrl = (
@@ -28,6 +28,8 @@ const payableListUrl = (period = '2026-11', fromDate = '2026-11-01', toDate = '2
     `commission-payable-for-payroll?period=${encodeURIComponent(period)}` +
       `&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
   );
+
+const statusUpdateUrl = () => apiUrl('commission-register-status', '/centrum-api');
 
 describe('CommissionRegisterComponent', () => {
   let httpMock: HttpTestingController;
@@ -150,8 +152,66 @@ describe('CommissionRegisterComponent', () => {
     expect(component.statuses).toEqual(['All Statuses', 'Pending', 'Approve', 'Rejected']);
     expect(component.employees()[0].status).toBe('Approve');
     component.setEmployeeStatus(component.employees()[1], 'Rejected');
+    const rejectRequest = httpMock.expectOne(statusUpdateUrl());
+    expect(rejectRequest.request.method).toBe('POST');
+    expect(rejectRequest.request.body).toEqual({
+      employee_id: 9,
+      employee_code: 'EMP-0009',
+      status: 'Reject',
+      period: '2026-11',
+      from_date: '2026-11-01',
+      to_date: '2026-11-30',
+    });
+    rejectRequest.flush({ status: true });
     expect(component.employees()[1].status).toBe('Rejected');
+
+    const flushStatusRefresh = (status: string) => {
+      httpMock.expectOne(registerListUrl()).flush({
+        status: true,
+        data: [
+          {
+            employee_id: 5,
+            employee_code: 'EMP-0005',
+            employee_name: 'Employee Five',
+            branch: 'DHA',
+            sales: 1000,
+            executive: 200,
+            production: 0,
+            assembly: 0,
+            total: 1200,
+            status: 'Approved',
+          },
+          {
+            employee_id: 9,
+            employee_code: 'EMP-0009',
+            employee_name: 'Employee Nine',
+            branch: 'Johar Town',
+            sales: 500,
+            executive: 0,
+            production: 100,
+            assembly: 0,
+            total: 600,
+            status,
+          },
+        ],
+      });
+      httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
+    };
+    flushStatusRefresh('Rejected');
+
     component.setEmployeeStatus(component.employees()[1], 'Pending');
+    const pendingRequest = httpMock.expectOne(statusUpdateUrl());
+    expect(pendingRequest.request.method).toBe('POST');
+    expect(pendingRequest.request.body).toEqual({
+      employee_id: 9,
+      employee_code: 'EMP-0009',
+      status: 'Pending',
+      period: '2026-11',
+      from_date: '2026-11-01',
+      to_date: '2026-11-30',
+    });
+    pendingRequest.flush({ status: true });
+    flushStatusRefresh('Pending');
 
     component.setStatusFilter('Pending');
     const nextDetailRequest = httpMock.expectOne(detailUrl(9));
@@ -254,5 +314,47 @@ describe('CommissionRegisterComponent', () => {
     expect(component.isLoadingPayables()).toBe(false);
     expect(component.loadError()).toBe('Unable to load the commission register. Please try again later.');
     expect(component.payableError()).toBe('Unable to load payable commissions. Please try again later.');
+  });
+
+  it('keeps the existing status and reports an error when a status update fails', () => {
+    const fixture = TestBed.createComponent(CommissionRegisterComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+
+    httpMock.expectOne(registerListUrl()).flush({
+      status: true,
+      data: [{
+        employee_id: 9,
+        employee_code: 'EMP-0009',
+        employee_name: 'Employee Nine',
+        branch: 'Johar Town',
+        sales: 500,
+        executive: 0,
+        production: 100,
+        assembly: 0,
+        total: 600,
+        status: 'Pending',
+      }],
+    });
+    httpMock.expectOne(detailUrl(9)).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
+
+    component.setEmployeeStatus(component.employees()[0], 'Approve');
+
+    const statusRequest = httpMock.expectOne(statusUpdateUrl());
+    expect(statusRequest.request.body).toEqual({
+      employee_id: 9,
+      employee_code: 'EMP-0009',
+      status: 'Approve',
+      period: '2026-11',
+      from_date: '2026-11-01',
+      to_date: '2026-11-30',
+    });
+    statusRequest.flush('Unavailable', { status: 500, statusText: 'Server Error' });
+
+    expect(component.employees()[0].status).toBe('Pending');
+    expect(component.statusError()).toBe("Unable to update Employee Nine's commission status.");
+    expect(component.isEmployeeStatusUpdating('9')).toBe(false);
   });
 });
