@@ -36,6 +36,10 @@ import {
 import { AlertService } from '../../../../../services/alert.service';
 import { AuthService } from '../../../../../services/auth.service';
 import {
+  AttendanceManagementService,
+  canonicalAttendanceKey,
+} from '../../../../../services/attendance-management.service';
+import {
   LoanAdvanceRecord,
   LoanAdvanceService,
 } from '../../../../../services/loan-advance.service';
@@ -85,6 +89,7 @@ import {
   computeSocialSecurityPunjab,
 } from '../payroll-social-security.util';
 import { selectPayrollEmployeesForSubmission } from '../payroll-employee-selection.util';
+import { countPayrollAbsentDays, getPayrollAttendanceRange } from '../payroll-attendance.util';
 import { AHCP_API_BASE_URL, publicApiUrl } from '../../../../../config/api.config';
 
 export interface PayrollProcessRow {
@@ -209,6 +214,7 @@ export class AddPayrollProcessComponent implements OnInit {
   private readonly applicationFormService = inject(ApplicationFormService);
   private readonly alertService = inject(AlertService);
   private readonly authService = inject(AuthService);
+  private readonly attendanceManagementService = inject(AttendanceManagementService);
   private readonly loanAdvanceService = inject(LoanAdvanceService);
   private readonly payrollSetupService = inject(PayrollSetupService);
   private readonly payrollProcessingService = inject(PayrollProcessingService);
@@ -222,6 +228,7 @@ export class AddPayrollProcessComponent implements OnInit {
   readonly loading = signal(true);
   readonly editingPayrollId = signal<string | null>(null);
   readonly loadingPageDetails = signal(false);
+  readonly payrollAttendanceLoaded = signal(false);
   readonly saving = signal(false);
   readonly currentPage = signal(1);
   readonly pageSize = signal(10);
@@ -266,7 +273,9 @@ export class AddPayrollProcessComponent implements OnInit {
   private syncingScroll = false;
   private pageDetailsSub?: Subscription;
   private pageDetailsGeneration = 0;
+  private payrollAttendanceRequestVersion = 0;
   private commissionRequestVersion = 0;
+  private payrollAbsentDaysByEmployee = new Map<string, number>();
   private readonly payrollCommissionByEmployee = new Map<string, number>();
   private readonly payrollDetailsLoaded = new Set<string>();
   private readonly lastMonthGrossSalaryCache = new Map<string, number>();
@@ -1279,6 +1288,10 @@ export class AddPayrollProcessComponent implements OnInit {
     if (this.saving()) {
       return;
     }
+    if (!this.editingPayrollId() && !this.payrollAttendanceLoaded()) {
+      void this.alertService.validation('Payroll attendance is still loading or could not be loaded.');
+      return;
+    }
 
     const employeeSummaries = this.editingPayrollId()
       ? this.employeeSummaries()
@@ -1502,12 +1515,12 @@ export class AddPayrollProcessComponent implements OnInit {
         this.loading.set(false);
 
         if (withApiId.length === 0) {
+          this.payrollAttendanceLoaded.set(true);
           this.cdr.markForCheck();
           return;
         }
 
-        this.loadCurrentPageDetails();
-        this.cdr.markForCheck();
+        this.loadPayrollAbsenceCounts();
       },
       error: (error: unknown) => {
         this.loading.set(false);
@@ -1535,8 +1548,52 @@ export class AddPayrollProcessComponent implements OnInit {
   private refreshPayrollRows(): void {
     this.rowCache.set(new Map());
     if (this.employeeSummaries().length > 0) {
-      this.loadCurrentPageDetails();
+      if (this.editingPayrollId()) {
+        this.loadCurrentPageDetails();
+      } else {
+        this.loadPayrollAbsenceCounts();
+      }
     }
+  }
+
+  private loadPayrollAbsenceCounts(): void {
+    const requestVersion = ++this.payrollAttendanceRequestVersion;
+    this.pageDetailsSub?.unsubscribe();
+    this.pageDetailsGeneration += 1;
+    this.payrollAttendanceLoaded.set(false);
+    this.loadingPageDetails.set(true);
+    this.payrollAbsentDaysByEmployee = new Map();
+
+    const range = getPayrollAttendanceRange(this.selectedYear(), this.selectedMonth());
+    if (!range) {
+      this.payrollAttendanceLoaded.set(true);
+      this.loadCurrentPageDetails();
+      return;
+    }
+
+    this.attendanceManagementService
+      .fetchDateRangeSlots(this.employeeSummaries(), range.fromDate, range.toDate)
+      .subscribe({
+        next: (slots) => {
+          if (requestVersion !== this.payrollAttendanceRequestVersion) {
+            return;
+          }
+          this.payrollAbsentDaysByEmployee = countPayrollAbsentDays(slots);
+          this.payrollAttendanceLoaded.set(true);
+          this.loadCurrentPageDetails();
+        },
+        error: (error: unknown) => {
+          if (requestVersion !== this.payrollAttendanceRequestVersion) {
+            return;
+          }
+          this.loadingPageDetails.set(false);
+          void this.alertService.error(
+            'Attendance Unavailable',
+            formatApiErrorMessage(error, 'Attendance for the selected payroll period could not be loaded.'),
+          );
+          this.cdr.markForCheck();
+        },
+      });
   }
 
   private loadPayrollCommissions(): void {
@@ -1761,7 +1818,7 @@ export class AddPayrollProcessComponent implements OnInit {
       loanAdjustment: 0,
       loanAdvForm: 0,
       deductions: 0,
-      absent: 0,
+      absent: this.payrollAbsentDaysByEmployee?.get(canonicalAttendanceKey(record.EmployeeCode)) ?? 0,
       extraWorkingDay: 0,
       rateExtraDay: 0,
       costToCompany: 0,
@@ -1855,7 +1912,7 @@ export class AddPayrollProcessComponent implements OnInit {
         ? this.parseAmount(profileAdvance)
         : this.resolvePayrollAdvanceDeduction(employeeCode, employeeName),
       deductions: this.parseAmount(remuneration?.maximumLoanCapacity ?? 0),
-      absent: this.parseAmount(remuneration?.totalLeaves ?? 0),
+      absent: this.payrollAbsentDaysByEmployee?.get(canonicalAttendanceKey(employeeCode)) ?? 0,
       extraWorkingDay: this.parseAmount(remuneration?.overTimeApplicable ?? 0),
       rateExtraDay: this.parseAmount(remuneration?.eobiApplicable ?? 0),
       costToCompany: 0,

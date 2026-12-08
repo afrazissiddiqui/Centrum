@@ -5,7 +5,7 @@
       <h1 class="comp-topbar__title">{{ editingPayrollId() ? 'Edit Payroll Process' : 'Payroll Processing' }}</h1>
     </div>
     <div class="comp-topbar__actions">
-      <button type="button" class="comp-btn comp-btn--primary" (click)="save()" [disabled]="loading() || loadingPageDetails() || saving() || (editingPayrollId() ? employeeSummaries().length : filteredEmployeeSummaries().length) === 0">
+      <button type="button" class="comp-btn comp-btn--primary" (click)="save()" [disabled]="loading() || loadingPageDetails() || saving() || (!editingPayrollId() && !payrollAttendanceLoaded()) || (editingPayrollId() ? employeeSummaries().length : filteredEmployeeSummaries().length) === 0">
         {{ saving() ? 'Saving…' : editingPayrollId() ? 'Update' : 'Save' }}
       </button>
     </div>
