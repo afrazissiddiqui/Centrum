@@ -142,7 +142,7 @@ describe('AddPayrollProcessComponent profile mapping', () => {
     expect(payload.details[0].loanAdvForm).toBe(5000);
   });
 
-  it('uses the application profile Advance value in the payroll Advance column', () => {
+  it('uses the application profile Advance and Child Benefit values in payroll rows', () => {
     const component = Object.create(AddPayrollProcessComponent.prototype) as any;
     Object.assign(component, {
       parseAmount: (value: string | number) => Number(value) || 0,
@@ -181,6 +181,7 @@ describe('AddPayrollProcessComponent profile mapping', () => {
           taxPercentage: '100',
           advancePercentAllowed: '10000.00',
           maximumLoanCapacity: '25000.00',
+          childBenefit: '4500.75',
           fuelLimit: '',
           fuelAllowances: '',
           mobileAllowances: '',
@@ -200,6 +201,7 @@ describe('AddPayrollProcessComponent profile mapping', () => {
 
     expect(row.loanAdvForm).toBe(10000);
     expect(row.deductions).toBe(25000);
+    expect(row.childBenefits).toBe(4500.75);
     expect(row.rateExtraDay).toBe(125.5);
     expect(row.extraWorkingDay).toBe(1);
   });

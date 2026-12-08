@@ -1825,7 +1825,7 @@ export class AddPayrollProcessComponent implements OnInit {
       grossSalary,
       grossSalaryInCash: grossSalaryBreakdown.grossSalaryInCash,
       grossSalaryInBank: grossSalaryBreakdown.grossSalaryInBank,
-      childBenefits: 0,
+      childBenefits: this.parseAmount(remuneration?.childBenefit ?? 0),
       commission: this.payrollCommissionFor(
         employeeCode,
         record.apiId ?? record.EmployeeCode,
