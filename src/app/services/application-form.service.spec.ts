@@ -255,11 +255,11 @@ describe('ApplicationFormService', () => {
     expect(record.detail.remuneration.maximumLoanCapacity).toBe('0.00');
     expect(payload.maximumLoanCapacity).toBe('0.00');
     expect(serializedPayload.maximumLoanCapacity).toBe('0.00');
-    expect(serializedPayload).not.toHaveProperty('loanAmountAllowed');
-    expect(serializedPayload).not.toHaveProperty('maximumLoanAllowed');
+    expect(Object.prototype.hasOwnProperty.call(serializedPayload, 'loanAmountAllowed')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(serializedPayload, 'maximumLoanAllowed')).toBe(false);
     expect(serializedPayload.remuneration.maximumLoanCapacity).toBe('0.00');
-    expect(serializedPayload.remuneration).not.toHaveProperty('loanAmountAllowed');
-    expect(serializedPayload.remuneration).not.toHaveProperty('maximumLoanAllowed');
+    expect(Object.prototype.hasOwnProperty.call(serializedPayload.remuneration, 'loanAmountAllowed')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(serializedPayload.remuneration, 'maximumLoanAllowed')).toBe(false);
   });
 
   it('serializes the edited maximum loan capacity instead of a stale zero legacy value', () => {
@@ -283,8 +283,8 @@ describe('ApplicationFormService', () => {
 
     expect(request.request.body.maximumLoanCapacity).toBe('5000');
     expect(request.request.body.remuneration.maximumLoanCapacity).toBe('5000');
-    expect(request.request.body).not.toHaveProperty('loanAmountAllowed');
-    expect(request.request.body.remuneration).not.toHaveProperty('loanAmountAllowed');
+    expect(Object.prototype.hasOwnProperty.call(request.request.body, 'loanAmountAllowed')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(request.request.body.remuneration, 'loanAmountAllowed')).toBe(false);
     request.flush({});
   });
 
@@ -420,7 +420,7 @@ describe('ApplicationFormService', () => {
 
     expect(record.detail.unannouncedLeaves).toBe('3');
     expect(payload.unanouncedLeaves).toBe(3);
-    expect(serializedPayload.leaveManagement).toContainEqual(expect.objectContaining({
+    expect(serializedPayload.leaveManagement).toContain(jasmine.objectContaining({
       leaveType: 'Unannounced Leave',
       leave_type: 'Unannounced Leave',
       leavesAvailed: '3',
