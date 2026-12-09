@@ -189,6 +189,11 @@
       <button type="button" class="action-button" (click)="assignShift('M')">Assign Shift <span>⌄</span></button>
       <button type="button" class="action-button" (click)="assignDaysOff()">Assign Days Off</button>
       <button type="button" class="action-button" (click)="applyRotation()">Apply Rotation</button>
+      @if (canPostBranchSchedule()) {
+        <button type="button" class="action-button action-button--branch-schedule" (click)="openBranchScheduleDialog()" [disabled]="loading() || saving() || hasChanges() || !branchScheduleEmployees().length">
+          Post Branch Roster ({{ branchScheduleEmployees().length }})
+        </button>
+      }
       <button type="button" class="action-button" (click)="loadEmployees()" [disabled]="loading() || hasChanges()">Reload Employees</button>
       <button type="button" class="action-button action-button--danger" (click)="clearSelection()">Clear Selection</button>
       <div class="action-row action-row--secondary"><button type="button" class="action-button"><ui5-icon name="process" aria-hidden="true"></ui5-icon> Shift Rotation Engine (3 Active)</button><button type="button" class="action-button" (click)="openUnpaidLeaveReport()" aria-haspopup="dialog"><ui5-icon name="calendar" aria-hidden="true"></ui5-icon> Unpaid Leave</button><button type="button" class="action-button action-button--holiday" (click)="openBranchHolidays()" aria-haspopup="dialog"><ui5-icon name="accept" aria-hidden="true"></ui5-icon> Branch Holidays ({{ branchHolidays().length }})</button><button type="button" class="action-button action-button--danger"><ui5-icon name="alert" aria-hidden="true"></ui5-icon> 4 Conflicts</button></div>
@@ -629,6 +634,81 @@
         }
       </div>
       <footer class="shift-dialog__footer"><span>Select a day to assign a shift</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeUnassignedCalendar()">Close</button><button type="button" class="dialog-button dialog-button--apply" [disabled]="saving()" (click)="submitUnassignedCalendar()">{{ saving() ? 'Saving...' : (editingRosterCalendar() ? 'Save Changes' : 'Submit Month') }}</button></div></footer>
+    </section>
+  }
+
+  @if (branchScheduleOpen()) {
+    <div class="dialog-backdrop" (click)="closeBranchScheduleDialog()"></div>
+    <section class="branch-schedule-dialog" role="dialog" aria-modal="true" aria-labelledby="branch-schedule-title" (click)="$event.stopPropagation()">
+      <header class="shift-dialog__header">
+        <div>
+          <h2 id="branch-schedule-title">Post Branch Roster</h2>
+          <p>{{ branchScheduleBranch()?.name }} · {{ monthLabel() }}</p>
+        </div>
+        <button type="button" class="dialog-close" aria-label="Close branch roster" [disabled]="branchSchedulePosting()" (click)="closeBranchScheduleDialog()">×</button>
+      </header>
+      <div class="branch-schedule-summary">
+        <strong>{{ branchScheduleTargets().length }} available employees</strong>
+        <span>Choose a shift for each day to apply it to everyone in this branch.</span>
+        @if (workstationLoading()) {
+          <span>Loading available shifts...</span>
+        } @else if (shiftOptions().length === 1) {
+          <span>No workstation shifts are configured; only scheduled days off are available.</span>
+        }
+      </div>
+      <div class="branch-schedule-days">
+        @for (day of fullMonthDays(); track day.date; let dayIndex = $index) {
+          <label class="branch-schedule-day" [class.branch-schedule-day--weekend]="day.isHoliday">
+            <span>{{ day.weekday }} {{ day.date }}</span>
+            <select
+              [ngModel]="branchScheduleShifts()[dayIndex]"
+              (ngModelChange)="setBranchScheduleShift(dayIndex, $event)"
+              [disabled]="branchSchedulePosting()"
+              [attr.aria-label]="'Shift for ' + monthDayLabel(day.date)"
+            >
+              <option value="+">Unassigned</option>
+              @for (option of shiftOptions(); track option.code) {
+                <option [value]="option.code">{{ option.title }}</option>
+              }
+            </select>
+          </label>
+        }
+      </div>
+      @if (branchSchedulePosting()) {
+        <div class="branch-schedule-progress" role="status" aria-live="polite">
+          <div><strong>Posting branch roster</strong><span>{{ branchScheduleProgressPercent() }}%</span></div>
+          <progress max="100" [value]="branchScheduleProgressPercent()" aria-label="Branch roster posting progress"></progress>
+          <small>
+            Processed {{ branchScheduleProgress().processed }} of {{ branchScheduleProgress().total }}
+            employees · {{ branchScheduleProgress().posted }} posted · {{ branchScheduleProgress().failed }} failed
+          </small>
+        </div>
+      }
+      @if (branchScheduleFailures().length) {
+        <div class="branch-schedule-errors" role="alert">
+          <strong>Roster posts that failed</strong>
+          @for (failure of branchScheduleFailures(); track $index) {
+            <p>{{ failure.employeeName }}: {{ failure.message }}</p>
+          }
+        </div>
+      }
+      @if (branchScheduleProfileWarnings().length) {
+        <div class="branch-schedule-errors" role="alert">
+          <strong>Profile updates that failed</strong>
+          @for (warning of branchScheduleProfileWarnings(); track $index) {
+            <p>{{ warning.employeeName }}: {{ warning.message }}</p>
+          }
+        </div>
+      }
+      <footer class="shift-dialog__footer">
+        <span>{{ branchScheduleHasAssignedDays() ? 'Only selected days will be posted' : 'Select at least one shift' }}</span>
+        <div>
+          <button type="button" class="dialog-button dialog-button--cancel" [disabled]="branchSchedulePosting()" (click)="closeBranchScheduleDialog()">Close</button>
+          <button type="button" class="dialog-button dialog-button--apply" [disabled]="branchSchedulePosting() || saving() || workstationLoading() || !branchScheduleHasAssignedDays()" (click)="postBranchSchedule()">
+            {{ branchSchedulePosting() ? 'Posting...' : 'Post for all employees' }}
+          </button>
+        </div>
+      </footer>
     </section>
   }
 

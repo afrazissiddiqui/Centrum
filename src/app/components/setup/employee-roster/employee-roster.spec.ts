@@ -2,23 +2,31 @@ import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { ApplicationFormDetail, ApplicationFormRecord, EmployeeRosterListRecord } from '../../../services/application-form.service';
 import {
+  branchRosterScheduleDays,
   filterUnassignedEmployees,
   findUnassignedEmployees,
   employeeShiftIsNotApplicable,
-  rosterPaidLeaveDates,
-  rosterPaidLeaveDays,
+  hasSpecificRosterBranch,
   matchesRosterBranch,
-  rosterDayIndexForMonth,
-  rosterBranchName,
   rosterApplicationRecord,
-  rosterEmployeeEntries,
+  applyRosterUnannouncedLeaveCount,
   findRosterRecordForEmployeeAndDate,
-  rosterDaysOffCount,
-  indexRosterShifts,
   indexRequestedLeaveDates,
+  indexRosterShifts,
   isRosterDateInFuture,
   isScheduledShiftAbsent,
-  applyRosterUnannouncedLeaveCount,
+  nonShiftUnannouncedLeaveDates,
+  rosterBranchName,
+  rosterDayIndexForMonth,
+  rosterDaysOffCount,
+  rosterEmployeeEntries,
+  rosterPaidLeaveDates,
+  rosterPaidLeaveDays,
+  rosterPeriodForDate,
+  rosterDaysForMonthHalf,
+  rosterShiftInitial,
+  rosterShiftOptions,
+  rosterShiftsForEmployeeMonth,
   rosterUnannouncedLeaveDateRange,
   reconcileRosterUnannouncedLeaveCount,
   rosterUnannouncedAbsenceDatesForYear,
@@ -27,13 +35,7 @@ import {
   rosterUnannouncedLeaveBalance,
   rosterUnannouncedLeaveDates,
   unannouncedLeaveDatesNotCoveredByApplications,
-  nonShiftUnannouncedLeaveDates,
   trackedEmployeeUnannouncedLeaveDates,
-  rosterPeriodForDate,
-  rosterDaysForMonthHalf,
-  rosterShiftInitial,
-  rosterShiftsForEmployeeMonth,
-  rosterShiftOptions,
 } from './employee-roster';
 import { WorkstationRecord } from '../../../services/workstation.service';
 import { AttendanceDailyRecord } from '../../../services/attendance-management.service';
@@ -282,6 +284,27 @@ describe('filterUnassignedEmployees', () => {
       .toEqual(['E002']);
     expect(filterUnassignedEmployees(employees, '', '', 'Johar Town')).toEqual([]);
     expect(filterUnassignedEmployees(employees, '', '', 'All Branches').length).toBe(3);
+  });
+});
+
+describe('branch roster scheduling', () => {
+  it('only allows posting when a specific branch is selected', () => {
+    expect(hasSpecificRosterBranch('All Branches')).toBe(false);
+    expect(hasSpecificRosterBranch('')).toBe(false);
+    expect(hasSpecificRosterBranch('2')).toBe(true);
+  });
+
+  it('includes assigned days and leaves unassigned dates out of the posting schedule', () => {
+    const days = [
+      { date: 1, weekday: 'MON', isToday: false, isHoliday: false },
+      { date: 2, weekday: 'TUE', isToday: false, isHoliday: false },
+      { date: 3, weekday: 'WED', isToday: false, isHoliday: false },
+    ];
+
+    expect(branchRosterScheduleDays(days, ['M', '+', 'OFF'])).toEqual([
+      { day: days[0], shift: 'M' },
+      { day: days[2], shift: 'OFF' },
+    ]);
   });
 });
 

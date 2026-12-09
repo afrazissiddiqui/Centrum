@@ -264,7 +264,29 @@
   <section class="register-content payable-content" aria-labelledby="payable-title">
     <div class="register-section-heading">
       <h2 id="payable-title">Payable Commissions for Payroll</h2>
-      <span class="table-hint">Period {{ period() }}</span>
+      <div class="register-section-actions">
+        <label class="register-date-field">
+          <span>From Date</span>
+          <input
+            type="date"
+            aria-label="Payable commissions from date"
+            [ngModel]="fromDate()"
+            [max]="toDate() || null"
+            (ngModelChange)="setFromDate($event)"
+          />
+        </label>
+        <label class="register-date-field">
+          <span>To Date</span>
+          <input
+            type="date"
+            aria-label="Payable commissions to date"
+            [ngModel]="toDate()"
+            [min]="fromDate() || null"
+            (ngModelChange)="setToDate($event)"
+          />
+        </label>
+        <span class="table-hint">Period {{ period() }}</span>
+      </div>
     </div>
     <div class="register-table-card">
       <div class="table-scroll">

@@ -295,6 +295,48 @@ describe('CommissionRegisterComponent', () => {
     expect(component.isLoadingPayables()).toBe(false);
   });
 
+  it('shows payroll date controls and loads payable commissions for the selected date range', () => {
+    const fixture = TestBed.createComponent(CommissionRegisterComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[aria-label="Payable commissions from date"]')?.value,
+    ).toBe('2026-11-01');
+    expect(
+      fixture.nativeElement.querySelector('[aria-label="Payable commissions to date"]')?.value,
+    ).toBe('2026-11-30');
+
+    httpMock.expectOne(registerListUrl()).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
+
+    component.setFromDate('2026-10-01');
+
+    httpMock.expectOne(registerListUrl('2026-10', 'All Branches', 'All Statuses', '2026-10-01', '2026-11-30')).flush({
+      status: true,
+      data: [],
+    });
+    httpMock.expectOne(payableListUrl('2026-10', '2026-10-01', '2026-11-30')).flush({
+      status: true,
+      period: '2026-10',
+      data: [],
+    });
+
+    component.setToDate('2026-10-31');
+
+    httpMock.expectOne(registerListUrl('2026-10', 'All Branches', 'All Statuses', '2026-10-01', '2026-10-31')).flush({
+      status: true,
+      data: [],
+    });
+    httpMock.expectOne(payableListUrl('2026-10', '2026-10-01', '2026-10-31')).flush({
+      status: true,
+      period: '2026-10',
+      data: [],
+    });
+    expect(component.period()).toBe('2026-10');
+  });
+
   it('reports list and payable API failures', () => {
     const fixture = TestBed.createComponent(CommissionRegisterComponent);
     const component = fixture.componentInstance;

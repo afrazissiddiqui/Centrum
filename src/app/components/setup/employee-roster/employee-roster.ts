@@ -89,6 +89,15 @@ interface EmployeeRosterProfileFlagUpdateResult {
   profileFlagError: unknown | null;
 }
 
+interface BranchSchedulePostResult {
+  employee: RosterEmployee;
+  rows: EmployeeRosterAddPayload['data'];
+  rosterPosted: boolean;
+  rosterError: unknown | null;
+  profileUpdated: boolean;
+  profileError: unknown | null;
+}
+
 interface UnannouncedLeaveFormNumberSequence {
   value: number;
 }
@@ -358,6 +367,21 @@ export function filterUnassignedEmployees(
 function isAssignedRosterShift(shift: string): boolean {
   const normalized = shift.trim().toLowerCase();
   return normalized !== '' && normalized !== '+' && normalized !== 'null' && normalized !== 'undefined';
+}
+
+export function hasSpecificRosterBranch(selectedBranch: string): boolean {
+  const branch = selectedBranch.trim().toLowerCase();
+  return Boolean(branch) && branch !== ALL_BRANCHES_FILTER.toLowerCase();
+}
+
+export function branchRosterScheduleDays(
+  days: readonly RosterDay[],
+  shifts: readonly ShiftCode[],
+): Array<{ day: RosterDay; shift: ShiftCode }> {
+  return days.flatMap((day, index) => {
+    const shift = shifts[index] ?? '+';
+    return isAssignedRosterShift(shift) ? [{ day, shift }] : [];
+  });
 }
 
 interface RosterDateParts {
@@ -1070,6 +1094,18 @@ export class EmployeeRosterComponent implements OnInit {
   readonly workstationLoading = signal(false);
   readonly workstationLegendOpen = signal(false);
   readonly branchHolidaysOpen = signal(false);
+  readonly branchScheduleOpen = signal(false);
+  readonly branchScheduleBranch = signal<ApplicationFormBranchOption | null>(null);
+  readonly branchScheduleTargets = signal<RosterEmployee[]>([]);
+  readonly branchScheduleShifts = signal<ShiftCode[]>([]);
+  readonly branchSchedulePosting = signal(false);
+  readonly branchScheduleProgress = signal({ processed: 0, total: 0, posted: 0, failed: 0 });
+  readonly branchScheduleFailures = signal<Array<{ employeeName: string; message: string }>>([]);
+  readonly branchScheduleProfileWarnings = signal<Array<{ employeeName: string; message: string }>>([]);
+  readonly branchScheduleProgressPercent = computed(() => {
+    const progress = this.branchScheduleProgress();
+    return progress.total ? Math.round((progress.processed / progress.total) * 100) : 0;
+  });
   readonly unpaidLeaveReportOpen = signal(false);
   readonly unpaidLeaveReportMonth = signal(this.monthLabel());
   readonly unpaidLeaveFromDate = signal(this.localDateString(new Date()).slice(0, 8) + '01');
@@ -1366,6 +1402,56 @@ export class EmployeeRosterComponent implements OnInit {
     this.employees().filter((employee) =>
       matchesRosterBranch(employee.hub, this.selectedBranch(), this.branchOptions()),
     ),
+  );
+  readonly canPostBranchSchedule = computed(() =>
+    hasSpecificRosterBranch(this.selectedBranch()),
+  );
+  readonly branchScheduleEmployees = computed<RosterEmployee[]>(() => {
+    const branch = this.selectedBranch();
+    if (!hasSpecificRosterBranch(branch)) {
+      return [];
+    }
+
+    const branchOptions = this.branchOptions();
+    const employeesByCode = new Map<string, RosterEmployee>();
+    for (const employee of this.employees()) {
+      const employeeBranch =
+        employee.detail?.personalInfo.branchLocation ||
+        employee.detail?.requisition.location ||
+        employee.hub;
+      const employeeCode = normalizeEmployeeCodeForRoster(employee.EmployeeCode);
+      if (
+        employeeCode &&
+        matchesRosterBranch(employeeBranch, branch, branchOptions)
+      ) {
+        employeesByCode.set(employeeCode, employee);
+      }
+    }
+
+    for (const [index, profile] of this.unassignedEmployees().entries()) {
+      const employeeBranch =
+        profile.detail?.personalInfo.branchLocation ||
+        profile.detail?.requisition.location ||
+        profile.Branch ||
+        '';
+      const employeeCode = normalizeEmployeeCodeForRoster(profile.EmployeeCode);
+      if (
+        employeeCode &&
+        !employeesByCode.has(employeeCode) &&
+        matchesRosterBranch(employeeBranch, branch, branchOptions)
+      ) {
+        employeesByCode.set(employeeCode, {
+          ...this.toRosterEmployee(profile, index),
+          hub: rosterBranchName(employeeBranch) || employeeBranch,
+          shifts: this.rosterShiftsForMonth(profile.EmployeeCode),
+        });
+      }
+    }
+
+    return Array.from(employeesByCode.values());
+  });
+  readonly branchScheduleHasAssignedDays = computed(() =>
+    branchRosterScheduleDays(this.fullMonthDays(), this.branchScheduleShifts()).length > 0,
   );
 
   readonly filteredUnassignedEmployees = computed(() => {
@@ -1699,6 +1785,278 @@ export class EmployeeRosterComponent implements OnInit {
 
   closeBranchHolidays(): void {
     this.branchHolidaysOpen.set(false);
+  }
+
+  openBranchScheduleDialog(): void {
+    if (!hasSpecificRosterBranch(this.selectedBranch())) {
+      this.alertService.validation('Select a specific branch before posting a branch roster.');
+      return;
+    }
+    if (this.hasChanges()) {
+      this.alertService.validation('Save roster changes before posting a branch roster.');
+      return;
+    }
+
+    const targets = this.branchScheduleEmployees();
+    if (!targets.length) {
+      this.alertService.validation('No available employees were found for the selected branch.');
+      return;
+    }
+
+    const branchId = this.selectedBranch();
+    const branch = this.branchOptions().find((option) => option.id === branchId);
+    this.branchScheduleBranch.set({
+      id: branchId,
+      name: branch?.name ?? branchId,
+    });
+    this.branchScheduleTargets.set(targets);
+    this.branchScheduleShifts.set(this.fullMonthDays().map(() => '+'));
+    this.branchScheduleProgress.set({ processed: 0, total: targets.length, posted: 0, failed: 0 });
+    this.branchScheduleFailures.set([]);
+    this.branchScheduleProfileWarnings.set([]);
+    this.branchScheduleOpen.set(true);
+  }
+
+  closeBranchScheduleDialog(): void {
+    if (this.branchSchedulePosting()) {
+      return;
+    }
+    this.branchScheduleOpen.set(false);
+  }
+
+  setBranchScheduleShift(dayIndex: number, shift: ShiftCode): void {
+    if (this.branchSchedulePosting()) {
+      return;
+    }
+    this.branchScheduleShifts.update((shifts) =>
+      shifts.map((currentShift, index) => index === dayIndex ? shift : currentShift),
+    );
+  }
+
+  async postBranchSchedule(): Promise<void> {
+    if (this.branchSchedulePosting()) {
+      return;
+    }
+
+    const branch = this.branchScheduleBranch();
+    const targets = this.branchScheduleTargets();
+    if (!branch || !hasSpecificRosterBranch(branch.id) || !targets.length) {
+      this.alertService.validation('Select a specific branch with available employees before posting.');
+      return;
+    }
+    if (this.hasChanges()) {
+      this.alertService.validation('Save roster changes before posting a branch roster.');
+      return;
+    }
+
+    const monthDays = this.fullMonthDays();
+    const assignedDays = branchRosterScheduleDays(monthDays, this.branchScheduleShifts());
+    if (!assignedDays.length) {
+      this.alertService.validation('Select a shift for at least one day before posting.');
+      return;
+    }
+
+    const unassignedDayCount = monthDays.length - assignedDays.length;
+    if (
+      unassignedDayCount > 0 &&
+      !(await this.alertService.confirmWarning(
+        'Unassigned days remain',
+        `${unassignedDayCount} day(s) have no shift. Continue to post only the selected shifts for all ${targets.length} employees in ${branch.name}?`,
+        'Post selected shifts',
+      ))
+    ) {
+      return;
+    }
+
+    const unassignedCodes = new Set(
+      this.unassignedEmployees().map((employee) =>
+        normalizeEmployeeCodeForRoster(employee.EmployeeCode),
+      ),
+    );
+    const missingProfile = targets.find((employee) =>
+      unassignedCodes.has(normalizeEmployeeCodeForRoster(employee.EmployeeCode)) &&
+      (!employee.apiId?.trim() || !employee.detail),
+    );
+    if (missingProfile) {
+      this.alertService.validation(
+        `Profile details for ${missingProfile.EmployeeName} are unavailable. Reload the employee list and try again.`,
+      );
+      return;
+    }
+
+    const batches = targets.map((employee) => ({
+      employee,
+      rows: assignedDays.map(({ day, shift }) => ({
+        employee_id: this.toApiEmployeeId(employee.EmployeeCode),
+        shift_date: this.rosterDate(day.date),
+        shift: this.toApiShift(shift),
+        role: employee.role,
+        hub: branch.name,
+        note: null,
+      })),
+    }));
+
+    this.branchScheduleProgress.set({
+      processed: 0,
+      total: batches.length,
+      posted: 0,
+      failed: 0,
+    });
+    this.branchScheduleFailures.set([]);
+    this.branchScheduleProfileWarnings.set([]);
+    this.branchSchedulePosting.set(true);
+    this.saving.set(true);
+
+    from(batches)
+      .pipe(
+        concatMap(({ employee, rows }) => {
+          const employeeCode = normalizeEmployeeCodeForRoster(employee.EmployeeCode);
+          const result: BranchSchedulePostResult = {
+            employee,
+            rows,
+            rosterPosted: false,
+            rosterError: null,
+            profileUpdated: false,
+            profileError: null,
+          };
+          return this.saveRosterRows(rows).pipe(
+            concatMap(() => {
+              const rosterPostedResult = { ...result, rosterPosted: true };
+              if (!unassignedCodes.has(employeeCode)) {
+                return of(rosterPostedResult);
+              }
+
+              const profileId = employee.apiId?.trim();
+              const detail = employee.detail;
+              if (!profileId || !detail) {
+                return of({
+                  ...rosterPostedResult,
+                  profileError: new Error('Employee profile details are unavailable.'),
+                });
+              }
+
+              const profilePayload: EmployeeProfileAddPayload = {
+                ...this.employeeService.buildFlatEmployeeProfilePayload(detail),
+                flag: '1',
+              };
+              return this.employeeService.updateEmployeeProfile(profileId, profilePayload).pipe(
+                map(() => ({ ...rosterPostedResult, profileUpdated: true })),
+                catchError((profileError: unknown) => of({ ...rosterPostedResult, profileError })),
+              );
+            }),
+            catchError((rosterError: unknown) => of({ ...result, rosterError })),
+            tap((postResult) => {
+              const rosterFailed = !postResult.rosterPosted;
+              this.branchScheduleProgress.update((progress) => ({
+                ...progress,
+                processed: progress.processed + 1,
+                posted: progress.posted + (rosterFailed ? 0 : 1),
+                failed: progress.failed + (rosterFailed ? 1 : 0),
+              }));
+
+              if (rosterFailed) {
+                this.branchScheduleFailures.update((failures) => [
+                  ...failures,
+                  {
+                    employeeName: employee.EmployeeName,
+                    message: formatApiErrorMessage(
+                      postResult.rosterError,
+                      'Could not post this employee roster.',
+                    ),
+                  },
+                ]);
+                return;
+              }
+
+              const updatedShifts = Array.from(
+                { length: monthDays.length },
+                (_, index) => employee.shifts[index] ?? '+',
+              );
+              for (const { day, shift } of assignedDays) {
+                updatedShifts[day.date - 1] = shift;
+              }
+              const updatedEmployee = {
+                ...employee,
+                hub: branch.name,
+                shifts: updatedShifts,
+              };
+              this.employees.update((employees) => {
+                const employeeCode = normalizeEmployeeCodeForRoster(employee.EmployeeCode);
+                const exists = employees.some((item) =>
+                  normalizeEmployeeCodeForRoster(item.EmployeeCode) === employeeCode,
+                );
+                return exists
+                  ? employees.map((item) =>
+                    normalizeEmployeeCodeForRoster(item.EmployeeCode) === employeeCode
+                      ? updatedEmployee
+                      : item,
+                  )
+                  : [...employees, updatedEmployee];
+              });
+              this.originalRosterShifts.set(employee.EmployeeCode, [...updatedShifts]);
+              this.syncRosterRecords(rows);
+              this.unassignedEmployees.update((employees) =>
+                employees.filter((item) =>
+                  normalizeEmployeeCodeForRoster(item.EmployeeCode) !==
+                  normalizeEmployeeCodeForRoster(employee.EmployeeCode),
+                ),
+              );
+
+              if (unassignedCodes.has(employeeCode) && !postResult.profileUpdated) {
+                this.branchScheduleProfileWarnings.update((warnings) => [
+                  ...warnings,
+                  {
+                    employeeName: employee.EmployeeName,
+                    message: formatApiErrorMessage(
+                      postResult.profileError,
+                      'The roster was posted, but the employee profile flag could not be updated.',
+                    ),
+                  },
+                ]);
+              }
+            }),
+          );
+        }),
+        finalize(() => {
+          this.branchSchedulePosting.set(false);
+          this.saving.set(false);
+        }),
+      )
+      .subscribe({
+        complete: () => {
+          const progress = this.branchScheduleProgress();
+          const profileWarnings = this.branchScheduleProfileWarnings().length;
+          if (progress.failed) {
+            const details = [
+              `${progress.posted} of ${progress.total} employee rosters posted`,
+              `${progress.failed} roster post(s) failed`,
+              profileWarnings ? `${profileWarnings} profile update(s) failed` : '',
+            ].filter(Boolean).join('; ');
+            this.alertService.error('Branch Roster Partially Posted', details);
+            return;
+          }
+
+          if (profileWarnings) {
+            this.alertService.error(
+              'Roster Posted, Profile Update Failed',
+              `All ${progress.posted} employee rosters were posted, but ${profileWarnings} profile update(s) failed.`,
+            );
+            return;
+          }
+
+          this.alertService.success(
+            'Branch Roster Posted',
+            `Shifts for ${progress.posted} employees in ${branch.name} were posted for ${this.monthLabel()}.`,
+          );
+          this.branchScheduleOpen.set(false);
+        },
+        error: (error: unknown) => {
+          this.alertService.error(
+            'Branch Roster Post Failed',
+            formatApiErrorMessage(error, 'Could not post the branch roster.'),
+          );
+        },
+      });
   }
 
   loadEmployees(): void {

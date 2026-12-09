@@ -278,7 +278,14 @@ export class CommissionRegisterComponent implements OnInit {
       return;
     }
     const toDate = this.toDate();
-    this.fromDate.set(toDate && value > toDate ? '' : value);
+    const fromDate = toDate && value > toDate ? '' : value;
+    this.fromDate.set(fromDate);
+    if (fromDate) {
+      const period = fromDate.slice(0, 7);
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+        this.period.set(period);
+      }
+    }
     this.reloadForDateRange();
   }
 
