@@ -1,5 +1,5 @@
-const API_BASE_URL = 'http://116.203.172.106:8084/centrum_test';
-export const AHCP_API_BASE_URL = '/centrum-api';
+const API_BASE_URL = 'http://116.203.172.106:8084/centrum_test/public';
+export const AHCP_API_BASE_URL = API_BASE_URL;
 
 
 /** Pioneer attendance API (proxied in local dev via proxy.conf.json). */
@@ -23,8 +23,9 @@ export function apiUrl(endpoint: string, baseUrl = API_BASE_URL): string {
   return `${baseUrl}/api/${path}`;
 }
 
-/** Builds a full public API URL: `{API_BASE_URL}/public/api/{endpoint}` */
+/** Builds a public API URL from a base with or without the `/public` segment. */
 export function publicApiUrl(endpoint: string, baseUrl = API_BASE_URL): string {
   const path = endpoint.replace(/^\/+/, '');
-  return `${baseUrl}/public/api/${path}`;
+  const publicBaseUrl = baseUrl.endsWith('/public') ? baseUrl : `${baseUrl}/public`;
+  return `${publicBaseUrl}/api/${path}`;
 } 

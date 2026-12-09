@@ -21,13 +21,15 @@ describe('WorkstationService', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('fetches workstation records through the same-origin public Centrum API proxy', () => {
+  it('fetches workstation records from the configured public Centrum API', () => {
     let records: WorkstationRecord[] | undefined;
     service.fetchWorkstations().subscribe((result) => {
       records = result;
     });
 
-    const request = httpMock.expectOne('/centrum-api/public/api/workstation-list');
+    const request = httpMock.expectOne(
+      'http://116.203.172.106:8084/centrum_test/public/api/workstation-list',
+    );
     expect(request.request.method).toBe('GET');
     request.flush([{ id: 1, name: 'Main Office' }]);
 
@@ -37,7 +39,7 @@ describe('WorkstationService', () => {
     }));
   });
 
-  it('posts workstation details to the public Centrum API proxy', () => {
+  it('posts workstation details to the configured public Centrum API', () => {
     const payload = {
       name: 'Main Office',
       office_in_time: '09:00',
@@ -51,7 +53,9 @@ describe('WorkstationService', () => {
 
     service.addWorkstation(payload).subscribe();
 
-    const request = httpMock.expectOne('/centrum-api/public/api/workstation-add');
+    const request = httpMock.expectOne(
+      'http://116.203.172.106:8084/centrum_test/public/api/workstation-add',
+    );
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual(payload);
     request.flush({ status: true, message: 'Workstation added successfully' });
