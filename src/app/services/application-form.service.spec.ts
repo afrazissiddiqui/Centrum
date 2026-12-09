@@ -330,7 +330,9 @@ describe('ApplicationFormService', () => {
     service.fetchEmployeeRosterList().subscribe();
 
     const httpMock = TestBed.inject(HttpTestingController);
-    const request = httpMock.expectOne('/centrum-api/public/api/employee-roster-list');
+    const request = httpMock.expectOne(
+      'http://116.203.172.106:8084/centrum_test/public/api/employee-roster-list',
+    );
     expect(request.request.method).toBe('GET');
 
     request.flush([]);
