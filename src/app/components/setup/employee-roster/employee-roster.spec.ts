@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { ApplicationFormDetail, ApplicationFormRecord, EmployeeRosterListRecord } from '../../../services/application-form.service';
 import {
+  applyRosterWorkstationWeekdayRange,
   branchRosterScheduleDays,
   filterUnassignedEmployees,
   findUnassignedEmployees,
@@ -19,6 +20,7 @@ import {
   rosterBranchName,
   rosterDayIndexForMonth,
   rosterDaysOffCount,
+  rosterDaysForWeekdayRange,
   rosterEmployeeEntries,
   rosterPaidLeaveDates,
   rosterPaidLeaveDays,
@@ -294,17 +296,59 @@ describe('branch roster scheduling', () => {
     expect(hasSpecificRosterBranch('2')).toBe(true);
   });
 
-  it('includes assigned days and leaves unassigned dates out of the posting schedule', () => {
+  it('applies each selected weekday shift to all matching dates and skips unassigned weekdays', () => {
     const days = [
       { date: 1, weekday: 'MON', isToday: false, isHoliday: false },
       { date: 2, weekday: 'TUE', isToday: false, isHoliday: false },
       { date: 3, weekday: 'WED', isToday: false, isHoliday: false },
+      { date: 8, weekday: 'MON', isToday: false, isHoliday: false },
+      { date: 9, weekday: 'TUE', isToday: false, isHoliday: false },
     ];
 
-    expect(branchRosterScheduleDays(days, ['M', '+', 'OFF'])).toEqual([
+    expect(branchRosterScheduleDays(days, ['+', 'M', '+', 'OFF'])).toEqual([
       { day: days[0], shift: 'M' },
       { day: days[2], shift: 'OFF' },
+      { day: days[3], shift: 'M' },
     ]);
+  });
+});
+
+describe('workstation weekday ranges', () => {
+  const monthDays = [
+    { date: 1, weekday: 'MON' },
+    { date: 2, weekday: 'TUE' },
+    { date: 3, weekday: 'WED' },
+    { date: 4, weekday: 'THU' },
+    { date: 5, weekday: 'FRI' },
+    { date: 6, weekday: 'SAT' },
+    { date: 7, weekday: 'SUN' },
+    { date: 8, weekday: 'MON' },
+  ];
+
+  it('selects every matching date for an inclusive Monday-to-Saturday range', () => {
+    expect(rosterDaysForWeekdayRange(monthDays, 'Monday', 'Saturday').map((day) => day.date))
+      .toEqual([1, 2, 3, 4, 5, 6, 8]);
+  });
+
+  it('supports ranges that wrap across Sunday and rejects invalid weekday names', () => {
+    expect(rosterDaysForWeekdayRange(monthDays, 'Friday', 'Tuesday').map((day) => day.date))
+      .toEqual([1, 2, 5, 6, 7, 8]);
+    expect(rosterDaysForWeekdayRange(monthDays, 'Funday', 'Tuesday')).toEqual([]);
+  });
+
+  it('fills configured weekdays in branch setup and replaces overlapping shifts', () => {
+    const initialSchedule = Array.from({ length: 7 }, () => '+');
+    const mondayToSaturday = applyRosterWorkstationWeekdayRange(
+      initialSchedule,
+      3,
+      'DAY',
+      'Monday',
+      'Saturday',
+    );
+    expect(mondayToSaturday).toEqual(['+', 'DAY', 'DAY', 'DAY', 'DAY', 'DAY', 'DAY']);
+
+    expect(applyRosterWorkstationWeekdayRange(mondayToSaturday, 3, 'NIGHT', 'Wednesday', 'Friday'))
+      .toEqual(['+', 'DAY', 'DAY', 'NIGHT', 'NIGHT', 'NIGHT', 'DAY']);
   });
 });
 

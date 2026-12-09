@@ -31,17 +31,21 @@ describe('WorkstationService', () => {
       'http://116.203.172.106:8084/centrum_test/public/api/workstation-list',
     );
     expect(request.request.method).toBe('GET');
-    request.flush([{ id: 1, name: 'Main Office' }]);
+    request.flush([{ id: 1, name: 'Main Office', from_day: 'Monday', to_day: 'Friday' }]);
 
     expect(records?.[0]).toEqual(jasmine.objectContaining({
       id: '1',
       name: 'Main Office',
+      fromDay: 'Monday',
+      toDay: 'Friday',
     }));
   });
 
   it('posts workstation details to the configured public Centrum API', () => {
     const payload = {
       name: 'Main Office',
+      from_day: 'Monday',
+      to_day: 'Friday',
       office_in_time: '09:00',
       office_out_time: '18:00',
       in_grace_minutes: 15,
@@ -59,5 +63,29 @@ describe('WorkstationService', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual(payload);
     request.flush({ status: true, message: 'Workstation added successfully' });
+  });
+
+  it('sends weekday values under from_day and to_day when updating a workstation', () => {
+    service.updateWorkstation({
+      id: 7,
+      name: 'Main Office',
+      from_day: 'Monday',
+      to_day: 'Friday',
+      office_in_time: '09:00',
+      office_out_time: '18:00',
+      in_grace_minutes: 15,
+      out_grace_minutes: 15,
+      description: 'Standard Head Office shift timing',
+      shift: 'Morning',
+      status: 'Active',
+    }).subscribe();
+
+    const request = httpMock.expectOne((req) => req.url.includes('/workstation-update/7'));
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(jasmine.objectContaining({
+      from_day: 'Monday',
+      to_day: 'Friday',
+    }));
+    request.flush({ status: true });
   });
 });

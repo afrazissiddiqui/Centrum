@@ -56,6 +56,8 @@ describe('WorkstationComponent', () => {
 
   it('submits the workstation add payload expected by the API', () => {
     component.formName.set('Head Office');
+    component.formFromDay.set('Monday');
+    component.formToDay.set('Friday');
     component.formOfficeInTime.set('09:00');
     component.formOfficeOutTime.set('18:00');
     component.formInGraceMinutes.set('10');
@@ -68,6 +70,8 @@ describe('WorkstationComponent', () => {
     expect(workstationService.addWorkstation).toHaveBeenCalledWith(
       {
         name: 'Head Office',
+        from_day: 'Monday',
+        to_day: 'Friday',
         office_in_time: '09:00',
         office_out_time: '18:00',
         in_grace_minutes: 10,
@@ -81,6 +85,8 @@ describe('WorkstationComponent', () => {
 
   it('accepts numeric values emitted by minute inputs', () => {
     component.formName.set('Head Office');
+    component.formFromDay.set('Monday');
+    component.formToDay.set('Friday');
     component.formOfficeInTime.set('09:00');
     component.formOfficeOutTime.set('18:00');
     component.formInGraceMinutes.set(10);
@@ -89,6 +95,17 @@ describe('WorkstationComponent', () => {
     component.submitWorkstation();
 
     expect(workstationService.addWorkstation).toHaveBeenCalled();
+  });
+
+  it('requires both weekday fields before posting', () => {
+    component.formName.set('Head Office');
+    component.formOfficeInTime.set('09:00');
+    component.formOfficeOutTime.set('18:00');
+
+    component.submitWorkstation();
+
+    expect(alertService.validation).toHaveBeenCalledWith('From day is required.');
+    expect(workstationService.addWorkstation).not.toHaveBeenCalled();
   });
 
   it('calculates working hours from office in and out times', () => {

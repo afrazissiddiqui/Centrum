@@ -30,6 +30,31 @@ export type MonthHalf = 'First Half' | 'Second Half' | 'Whole Month';
 const UNANNOUNCED_LEAVE_TYPE = 'Unannounced Leave';
 const UNANNOUNCED_LEAVE_DESCRIPTION = 'Unannounced-Leave For (S.A.Y)';
 const ROSTER_BRANCH_OPTIONS = GL_ACCOUNT_BRANCH_OPTIONS.map((branch) => branch.name);
+const ROSTER_WEEKDAY_INDEX: Record<string, number> = {
+  SUN: 0,
+  SUNDAY: 0,
+  MON: 1,
+  MONDAY: 1,
+  TUE: 2,
+  TUESDAY: 2,
+  WED: 3,
+  WEDNESDAY: 3,
+  THU: 4,
+  THURSDAY: 4,
+  FRI: 5,
+  FRIDAY: 5,
+  SAT: 6,
+  SATURDAY: 6,
+};
+const ROSTER_WEEKDAYS = [
+  { label: 'Monday', index: 1 },
+  { label: 'Tuesday', index: 2 },
+  { label: 'Wednesday', index: 3 },
+  { label: 'Thursday', index: 4 },
+  { label: 'Friday', index: 5 },
+  { label: 'Saturday', index: 6 },
+  { label: 'Sunday', index: 0 },
+] as const;
 
 interface RosterDay {
   date: number;
@@ -378,10 +403,63 @@ export function branchRosterScheduleDays(
   days: readonly RosterDay[],
   shifts: readonly ShiftCode[],
 ): Array<{ day: RosterDay; shift: ShiftCode }> {
-  return days.flatMap((day, index) => {
-    const shift = shifts[index] ?? '+';
+  return days.flatMap((day) => {
+    const weekdayIndex = rosterWeekdayIndex(day.weekday);
+    const shift = weekdayIndex === undefined ? '+' : shifts[weekdayIndex] ?? '+';
     return isAssignedRosterShift(shift) ? [{ day, shift }] : [];
   });
+}
+
+export function rosterDaysForWeekdayRange<T extends { weekday: string }>(
+  days: readonly T[],
+  fromDay: string,
+  toDay: string,
+): T[] {
+  const includedWeekdays = new Set(rosterWeekdayRange(fromDay, toDay));
+  if (!includedWeekdays.size) {
+    return [];
+  }
+
+  return days.filter((day) => {
+    const weekday = rosterWeekdayIndex(day.weekday);
+    return weekday !== undefined && includedWeekdays.has(weekday);
+  });
+}
+
+function rosterWeekdayRange(fromDay: string, toDay: string): number[] {
+  const firstDay = rosterWeekdayIndex(fromDay);
+  const lastDay = rosterWeekdayIndex(toDay);
+  if (firstDay === undefined || lastDay === undefined) {
+    return [];
+  }
+
+  const weekdays: number[] = [];
+  for (let weekday = firstDay; ; weekday = (weekday + 1) % 7) {
+    weekdays.push(weekday);
+    if (weekday === lastDay) {
+      break;
+    }
+  }
+
+  return weekdays;
+}
+
+export function applyRosterWorkstationWeekdayRange(
+  currentShifts: readonly ShiftCode[],
+  selectedWeekday: number,
+  shift: ShiftCode,
+  fromDay = '',
+  toDay = '',
+): ShiftCode[] {
+  const configuredWeekdays = shift === '+' ? [] : rosterWeekdayRange(fromDay, toDay);
+  const targetWeekdays = new Set(configuredWeekdays.length ? configuredWeekdays : [selectedWeekday]);
+  return currentShifts.map((currentShift, index) =>
+    targetWeekdays.has(index) ? shift : currentShift,
+  );
+}
+
+function rosterWeekdayIndex(value: string): number | undefined {
+  return ROSTER_WEEKDAY_INDEX[value.trim().toUpperCase()];
 }
 
 interface RosterDateParts {
@@ -946,6 +1024,18 @@ function rosterWorkstationCode(
   return duplicateCode ? String(workstation.id).trim() || baseCode : baseCode;
 }
 
+function findWorkstationForRosterShift(
+  shift: ShiftCode,
+  workstations: WorkstationRecord[],
+): WorkstationRecord | undefined {
+  const normalizedShift = shift.trim().toLowerCase();
+  return workstations.find((workstation) =>
+    rosterWorkstationCode(workstation, workstations).toLowerCase() === normalizedShift ||
+    [workstation.code, String(workstation.id), workstation.shift, workstation.name, workstation.description]
+      .some((value) => value.trim().toLowerCase() === normalizedShift),
+  );
+}
+
 export function rosterShiftInitial(shift: ShiftCode, workstations: WorkstationRecord[]): string {
   const normalizedShift = shift.trim();
   if (!normalizedShift || normalizedShift === '+' || ['OFF', 'HOL', 'L'].includes(normalizedShift.toUpperCase())) {
@@ -1098,6 +1188,7 @@ export class EmployeeRosterComponent implements OnInit {
   readonly branchScheduleBranch = signal<ApplicationFormBranchOption | null>(null);
   readonly branchScheduleTargets = signal<RosterEmployee[]>([]);
   readonly branchScheduleShifts = signal<ShiftCode[]>([]);
+  readonly rosterWeekdays = ROSTER_WEEKDAYS;
   readonly branchSchedulePosting = signal(false);
   readonly branchScheduleProgress = signal({ processed: 0, total: 0, posted: 0, failed: 0 });
   readonly branchScheduleFailures = signal<Array<{ employeeName: string; message: string }>>([]);
@@ -1810,7 +1901,7 @@ export class EmployeeRosterComponent implements OnInit {
       name: branch?.name ?? branchId,
     });
     this.branchScheduleTargets.set(targets);
-    this.branchScheduleShifts.set(this.fullMonthDays().map(() => '+'));
+    this.branchScheduleShifts.set(Array.from({ length: 7 }, () => '+'));
     this.branchScheduleProgress.set({ processed: 0, total: targets.length, posted: 0, failed: 0 });
     this.branchScheduleFailures.set([]);
     this.branchScheduleProfileWarnings.set([]);
@@ -1828,8 +1919,18 @@ export class EmployeeRosterComponent implements OnInit {
     if (this.branchSchedulePosting()) {
       return;
     }
+    const workstation = findWorkstationForRosterShift(
+      shift,
+      this.workstationService.workstations(),
+    );
     this.branchScheduleShifts.update((shifts) =>
-      shifts.map((currentShift, index) => index === dayIndex ? shift : currentShift),
+      applyRosterWorkstationWeekdayRange(
+        shifts,
+        dayIndex,
+        shift,
+        workstation?.fromDay,
+        workstation?.toDay,
+      ),
     );
   }
 
@@ -2525,12 +2626,16 @@ export class EmployeeRosterComponent implements OnInit {
       this.alertService.validation('Select a shift first.');
       return;
     }
+    const configuredIndexes = this.workstationDayIndexes(shift);
+    const assignedIndexes = configuredIndexes.length ? configuredIndexes : [dayIndex];
     this.unassignedCalendarEmployee.update((employee) => {
       if (!employee) {
         return employee;
       }
       const shifts = [...employee.shifts];
-      shifts[dayIndex] = shift;
+      assignedIndexes.forEach((index) => {
+        shifts[index] = shift;
+      });
       return { ...employee, shifts };
     });
   }
@@ -3436,22 +3541,30 @@ export class EmployeeRosterComponent implements OnInit {
     if (!dialog) {
       return;
     }
+    const monthDays = this.fullMonthDays();
+    const configuredIndexes = this.workstationDayIndexes(dialog.shift);
+    const assignedIndexes = configuredIndexes.length
+      ? configuredIndexes
+      : [dialog.dayDate - 1];
     if (this.unassignedCalendarEmployee()?.EmployeeCode === dialog.employee.EmployeeCode) {
+      const assignedIndexSet = new Set(assignedIndexes);
       const updatedEmployee = {
         ...dialog.employee,
-        shifts: dialog.employee.shifts.map((shift, index) => index === dialog.dayIndex ? dialog.shift : shift),
+        shifts: dialog.employee.shifts.map((shift, index) =>
+          assignedIndexSet.has(index) ? dialog.shift : shift,
+        ),
       };
       this.unassignedCalendarEmployee.set(updatedEmployee);
     } else {
       const payload: EmployeeRosterAddPayload = {
-        data: [{
+        data: assignedIndexes.map((index) => ({
           employee_id: this.toApiEmployeeId(dialog.employee.EmployeeCode),
-          shift_date: this.rosterDate(dialog.dayDate),
+          shift_date: this.rosterDate(monthDays[index]?.date ?? dialog.dayDate),
           shift: this.toApiShift(dialog.shift),
           role: dialog.employee.role,
           hub: dialog.employee.hub || 'Lahore HO',
           note: null,
-        }],
+        })),
       };
       this.saving.set(true);
       this.saveRosterRows(payload.data)
@@ -3463,7 +3576,9 @@ export class EmployeeRosterComponent implements OnInit {
                 return employee;
               }
               const shifts = [...employee.shifts];
-              shifts[dialog.dayDate - 1] = dialog.shift;
+              assignedIndexes.forEach((index) => {
+                shifts[index] = dialog.shift;
+              });
               return { ...employee, shifts };
             }));
             this.syncRosterRecords(payload.data);
@@ -3473,7 +3588,10 @@ export class EmployeeRosterComponent implements OnInit {
             }
             this.hasChanges.set(false);
             this.closeShiftDialog();
-            this.alertService.success('Roster Updated', 'The selected shift was saved.');
+            this.alertService.success(
+              'Roster Updated',
+              'The selected shift was applied to its configured weekdays this month.',
+            );
           },
           error: (error: unknown) => {
             this.alertService.error('Roster Update Failed', formatApiErrorMessage(error, 'Could not save the selected shift.'));
@@ -3488,7 +3606,10 @@ export class EmployeeRosterComponent implements OnInit {
     const selected = this.selectedCell();
     const employeeCodes = this.selectedEmployees();
     if (employeeCodes.size > 0) {
-      const editableIndexes = this.visibleDays().map((day) => day.date - 1);
+      const configuredIndexes = this.workstationDayIndexes(shift);
+      const editableIndexes = configuredIndexes.length
+        ? configuredIndexes
+        : this.visibleDays().map((day) => day.date - 1);
       this.employees.update((employees) => employees.map((employee) => {
         if (!employeeCodes.has(employee.EmployeeCode)) {
           return employee;
@@ -3510,12 +3631,16 @@ export class EmployeeRosterComponent implements OnInit {
     if (dayDate === undefined) {
       return;
     }
+    const configuredIndexes = this.workstationDayIndexes(shift);
+    const editableIndexes = configuredIndexes.length ? configuredIndexes : [dayDate - 1];
     this.employees.update((employees) => employees.map((employee) => {
       if (employee.EmployeeCode !== selected.employeeCode) {
         return employee;
       }
       const shifts = this.monthlyShifts(employee);
-      shifts[dayDate - 1] = shift;
+      editableIndexes.forEach((index) => {
+        shifts[index] = shift;
+      });
       return { ...employee, shifts };
     }));
     this.hasChanges.set(true);
@@ -3620,7 +3745,7 @@ export class EmployeeRosterComponent implements OnInit {
 
     const changedRows = this.employees().flatMap((employee) => {
       const originalShifts = this.originalRosterShifts.get(employee.EmployeeCode) ?? [];
-      return this.visibleDays().flatMap((day) => {
+      return this.fullMonthDays().flatMap((day) => {
         const dayIndex = day.date - 1;
         const currentShift = this.shiftForDate(employee, day.date);
         const originalShift = originalShifts[dayIndex] ?? '+';
@@ -3662,6 +3787,29 @@ export class EmployeeRosterComponent implements OnInit {
 
   private rosterDate(day: number): string {
     return this.rosterDateForMonth(this.monthLabel(), day);
+  }
+
+  private workstationDayIndexes(shift: ShiftCode): number[] {
+    const configuredWeekdays = new Set(this.workstationWeekdayIndexes(shift));
+    if (!configuredWeekdays.size) {
+      return [];
+    }
+
+    return this.fullMonthDays()
+      .filter((day) => {
+        const weekday = rosterWeekdayIndex(day.weekday);
+        return weekday !== undefined && configuredWeekdays.has(weekday);
+      })
+      .map((day) => day.date - 1);
+  }
+
+  private workstationWeekdayIndexes(shift: ShiftCode): number[] {
+    const workstation = findWorkstationForRosterShift(shift, this.workstationService.workstations());
+    if (!workstation) {
+      return [];
+    }
+
+    return rosterWeekdayRange(workstation.fromDay ?? '', workstation.toDay ?? '');
   }
 
   private rosterDateForMonth(monthLabel: string, day: number): string {

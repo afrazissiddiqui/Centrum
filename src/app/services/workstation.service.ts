@@ -7,6 +7,8 @@ export interface WorkstationRecord {
   id: string | number;
   name: string;
   code: string;
+  fromDay?: string;
+  toDay?: string;
   officeInTime: string;
   officeOutTime: string;
   inGraceMinutes: number | string;
@@ -23,6 +25,8 @@ export interface WorkstationPayload {
   workstation_id?: string | number;
   name: string;
   code?: string;
+  from_day: string;
+  to_day: string;
   office_in_time: string;
   office_out_time: string;
   in_grace_minutes: number;
@@ -79,6 +83,8 @@ export class WorkstationService {
     return this.http.post(`${WORKSTATION_UPDATE_URL}/${encodeURIComponent(String(identifier))}`, {
       name: payload.name,
       code: payload.code,
+      from_day: payload.from_day,
+      to_day: payload.to_day,
       office_in_time: payload.office_in_time,
       office_out_time: payload.office_out_time,
       in_grace_minutes: payload.in_grace_minutes,
@@ -134,6 +140,8 @@ export class WorkstationService {
       id: this.pickString(item, ['id', 'Id', 'ID', 'workstation_id']) || '',
       name: this.pickString(item, ['name', 'Name', 'workstation_name']) || '',
       code: this.pickString(item, ['code', 'Code']) || '',
+      fromDay: this.pickString(item, ['from_day', 'fromDay', 'FromDay', 'from_date', 'fromDate', 'FromDate']) || '',
+      toDay: this.pickString(item, ['to_day', 'toDay', 'ToDay', 'to_date', 'toDate', 'ToDate']) || '',
       officeInTime: this.pickString(item, [
         'office_in_time', 'officeInTime', 'OfficeInTime', 'in_time', 'inTime', 'start_time', 'startTime',
       ]) || '',

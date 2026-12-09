@@ -37,6 +37,44 @@
           </label>
 
           <label class="field-block">
+            <span class="field-label">From Day</span>
+            <select
+              class="field-input"
+              [ngModel]="formFromDay()"
+              (ngModelChange)="formFromDay.set($event)"
+              name="from-day"
+            >
+              <option value="">Select from day</option>
+              <option value="Monday">Monday</option>
+              <option value="Tuesday">Tuesday</option>
+              <option value="Wednesday">Wednesday</option>
+              <option value="Thursday">Thursday</option>
+              <option value="Friday">Friday</option>
+              <option value="Saturday">Saturday</option>
+              <option value="Sunday">Sunday</option>
+            </select>
+          </label>
+
+          <label class="field-block">
+            <span class="field-label">To Day</span>
+            <select
+              class="field-input"
+              [ngModel]="formToDay()"
+              (ngModelChange)="formToDay.set($event)"
+              name="to-day"
+            >
+              <option value="">Select to day</option>
+              <option value="Monday">Monday</option>
+              <option value="Tuesday">Tuesday</option>
+              <option value="Wednesday">Wednesday</option>
+              <option value="Thursday">Thursday</option>
+              <option value="Friday">Friday</option>
+              <option value="Saturday">Saturday</option>
+              <option value="Sunday">Sunday</option>
+            </select>
+          </label>
+
+          <label class="field-block">
             <span class="field-label">Office In Time</span>
             <input
               type="time"
@@ -146,6 +184,8 @@
                 <tr>
                   <th class="col-sr">SR No.</th>
                   <th>Name</th>
+                  <th>From Day</th>
+                  <th>To Day</th>
                   <th>Office In</th>
                   <th>Office Out</th>
                   <th>Working Hours</th>
@@ -162,6 +202,8 @@
                   <tr>
                     <td class="col-sr">{{ index + 1 }}</td>
                     <td>{{ cellValue(record, 'name') }}</td>
+                    <td>{{ cellValue(record, 'fromDay') }}</td>
+                    <td>{{ cellValue(record, 'toDay') }}</td>
                     <td>{{ cellValue(record, 'officeInTime') }}</td>
                     <td>{{ cellValue(record, 'officeOutTime') }}</td>
                     <td>{{ calculateWorkingHours(record.officeInTime, record.officeOutTime) }}</td>

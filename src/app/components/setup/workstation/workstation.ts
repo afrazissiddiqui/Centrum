@@ -31,6 +31,8 @@ export class WorkstationComponent implements OnInit {
   readonly formMode = signal<WorkstationFormMode>('add');
   readonly editingId = signal<string | number | null>(null);
   readonly formName = signal('');
+  readonly formFromDay = signal('');
+  readonly formToDay = signal('');
   readonly formOfficeInTime = signal('');
   readonly formOfficeOutTime = signal('');
   readonly formInGraceMinutes = signal<string | number>('0');
@@ -131,6 +133,8 @@ export class WorkstationComponent implements OnInit {
           this.formMode.set('edit');
           this.editingId.set(id);
           this.formName.set(detail.name || this.valueToText(record.name));
+          this.formFromDay.set(detail.fromDay || this.valueToText(record.fromDay));
+          this.formToDay.set(detail.toDay || this.valueToText(record.toDay));
           this.formOfficeInTime.set(this.normalizeTimeInput(detail.officeInTime ?? record.officeInTime));
           this.formOfficeOutTime.set(this.normalizeTimeInput(detail.officeOutTime ?? record.officeOutTime));
           this.formInGraceMinutes.set(this.valueToText(detail.inGraceMinutes ?? record.inGraceMinutes ?? '0'));
@@ -191,7 +195,7 @@ export class WorkstationComponent implements OnInit {
 
   cellValue(
     record: WorkstationRecord,
-    field: 'name' | 'officeInTime' | 'officeOutTime' | 'inGraceMinutes' | 'outGraceMinutes' | 'shift' | 'description' | 'status',
+    field: 'name' | 'fromDay' | 'toDay' | 'officeInTime' | 'officeOutTime' | 'inGraceMinutes' | 'outGraceMinutes' | 'shift' | 'description' | 'status',
   ): string {
     const value = record[field];
     if (value === null || value === undefined || value === '') {
@@ -226,6 +230,12 @@ export class WorkstationComponent implements OnInit {
     if (!this.formName().trim()) {
       return 'Workstation name is required.';
     }
+    if (!this.formFromDay().trim()) {
+      return 'From day is required.';
+    }
+    if (!this.formToDay().trim()) {
+      return 'To day is required.';
+    }
     if (!this.formOfficeInTime().trim()) {
       return 'Office in time is required.';
     }
@@ -245,6 +255,8 @@ export class WorkstationComponent implements OnInit {
     const name = this.formName().trim();
     const payload: WorkstationPayload = {
       name,
+      from_day: this.formFromDay().trim(),
+      to_day: this.formToDay().trim(),
       office_in_time: this.formOfficeInTime().trim(),
       office_out_time: this.formOfficeOutTime().trim(),
       in_grace_minutes: Number.parseInt(this.valueToText(this.formInGraceMinutes()).trim(), 10) || 0,
@@ -277,6 +289,8 @@ export class WorkstationComponent implements OnInit {
     this.formMode.set('add');
     this.editingId.set(null);
     this.formName.set('');
+    this.formFromDay.set('');
+    this.formToDay.set('');
     this.formOfficeInTime.set('');
     this.formOfficeOutTime.set('');
     this.formInGraceMinutes.set('0');

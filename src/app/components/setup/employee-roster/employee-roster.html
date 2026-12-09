@@ -373,7 +373,7 @@
         }
         }
       </div>
-      <footer class="shift-dialog__footer"><span>Rotation Rule...</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeShiftDialog()">Cancel</button><button type="button" class="dialog-button dialog-button--apply" (click)="applyDialogShift()">Apply</button></div></footer>
+      <footer class="shift-dialog__footer"><span>Workstation weekdays apply throughout the month</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeShiftDialog()">Cancel</button><button type="button" class="dialog-button dialog-button--apply" (click)="applyDialogShift()">Apply</button></div></footer>
     </section>
   }
 
@@ -403,6 +403,7 @@
                          <span><small>Workstation</small>{{ workstation.name || '—' }}</span>
                          <span><small>Code</small>{{ workstation.code || '—' }}</span>
                          <span><small>Shift</small>{{ workstation.shift || '—' }}</span>
+                         <span><small>Workdays</small>{{ workstation.fromDay || '—' }} - {{ workstation.toDay || '—' }}</span>
                          <span><small>Office time</small>{{ workstation.officeInTime || '—' }} - {{ workstation.officeOutTime || '—' }}</span>
                          <span><small>In grace</small>{{ workstation.inGraceMinutes }} min</span>
                          <span><small>Out grace</small>{{ workstation.outGraceMinutes }} min</span>
@@ -613,7 +614,7 @@
         <button type="button" class="dialog-close" aria-label="Close calendar" (click)="closeUnassignedCalendar()">×</button>
       </header>
       <div class="unassigned-shift-picker" aria-label="Select shift to assign">
-        <span>Choose shift, then click dates:</span>
+        <span>Choose a shift, then click any date to apply its configured weekdays this month:</span>
         @if (workstationLoading()) {
           <p class="shift-options__status">Loading workstation shifts...</p>
         } @else {
@@ -633,7 +634,7 @@
           </button>
         }
       </div>
-      <footer class="shift-dialog__footer"><span>Select a day to assign a shift</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeUnassignedCalendar()">Close</button><button type="button" class="dialog-button dialog-button--apply" [disabled]="saving()" (click)="submitUnassignedCalendar()">{{ saving() ? 'Saving...' : (editingRosterCalendar() ? 'Save Changes' : 'Submit Month') }}</button></div></footer>
+      <footer class="shift-dialog__footer"><span>Configured weekdays apply throughout the month</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeUnassignedCalendar()">Close</button><button type="button" class="dialog-button dialog-button--apply" [disabled]="saving()" (click)="submitUnassignedCalendar()">{{ saving() ? 'Saving...' : (editingRosterCalendar() ? 'Save Changes' : 'Submit Month') }}</button></div></footer>
     </section>
   }
 
@@ -649,7 +650,7 @@
       </header>
       <div class="branch-schedule-summary">
         <strong>{{ branchScheduleTargets().length }} available employees</strong>
-        <span>Choose a shift for each day to apply it to everyone in this branch.</span>
+        <span>Choose a workstation shift to fill its configured From Day to To Day range for everyone in this branch. Later selections replace overlapping days.</span>
         @if (workstationLoading()) {
           <span>Loading available shifts...</span>
         } @else if (shiftOptions().length === 1) {
@@ -657,14 +658,14 @@
         }
       </div>
       <div class="branch-schedule-days">
-        @for (day of fullMonthDays(); track day.date; let dayIndex = $index) {
-          <label class="branch-schedule-day" [class.branch-schedule-day--weekend]="day.isHoliday">
-            <span>{{ day.weekday }} {{ day.date }}</span>
+        @for (weekday of rosterWeekdays; track weekday.index) {
+          <label class="branch-schedule-day" [class.branch-schedule-day--weekend]="weekday.index === 0 || weekday.index === 6">
+            <span>{{ weekday.label }}</span>
             <select
-              [ngModel]="branchScheduleShifts()[dayIndex]"
-              (ngModelChange)="setBranchScheduleShift(dayIndex, $event)"
+              [ngModel]="branchScheduleShifts()[weekday.index]"
+              (ngModelChange)="setBranchScheduleShift(weekday.index, $event)"
               [disabled]="branchSchedulePosting()"
-              [attr.aria-label]="'Shift for ' + monthDayLabel(day.date)"
+              [attr.aria-label]="'Shift for ' + weekday.label"
             >
               <option value="+">Unassigned</option>
               @for (option of shiftOptions(); track option.code) {
