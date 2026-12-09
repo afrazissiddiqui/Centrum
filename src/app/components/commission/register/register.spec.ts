@@ -399,4 +399,133 @@ describe('CommissionRegisterComponent', () => {
     expect(component.statusError()).toBe("Unable to update Employee Nine's commission status.");
     expect(component.isEmployeeStatusUpdating('9')).toBe(false);
   });
+
+  it('approves every visible employee and refreshes the register and payroll payables', () => {
+    const fixture = TestBed.createComponent(CommissionRegisterComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+
+    httpMock.expectOne(registerListUrl()).flush({
+      status: true,
+      data: [
+        {
+          employee_id: 5,
+          employee_code: 'EMP-0005',
+          employee_name: 'Employee Five',
+          branch: 'DHA',
+          sales: 1000,
+          executive: 200,
+          production: 0,
+          assembly: 0,
+          total: 1200,
+          status: 'Pending',
+        },
+        {
+          employee_id: 9,
+          employee_code: 'EMP-0009',
+          employee_name: 'Employee Nine',
+          branch: 'Johar Town',
+          sales: 500,
+          executive: 0,
+          production: 0,
+          assembly: 0,
+          total: 600,
+          status: 'Approve',
+        },
+      ],
+    });
+    httpMock.expectOne(detailUrl(5)).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
+
+    component.approveAllVisibleEmployees();
+
+    const requests = httpMock.match(statusUpdateUrl());
+    expect(requests.length).toBe(1);
+    expect(requests[0].request.body).toEqual({
+      employee_id: 5,
+      employee_code: 'EMP-0005',
+      status: 'Approve',
+      period: '2026-11',
+      from_date: '2026-11-01',
+      to_date: '2026-11-30',
+    });
+    requests[0].flush({ status: true });
+
+    expect(component.employees()[0].status).toBe('Approve');
+    expect(component.employees()[1].status).toBe('Approve');
+    expect(component.isApprovingAll()).toBe(false);
+
+    httpMock.expectOne(registerListUrl()).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
+  });
+
+  it('filters payroll payable records by their commission register status', () => {
+    const fixture = TestBed.createComponent(CommissionRegisterComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+
+    httpMock.expectOne(registerListUrl()).flush({
+      status: true,
+      data: [
+        {
+          employee_id: 5,
+          employee_code: 'EMP-0005',
+          employee_name: 'Employee Five',
+          branch: 'DHA',
+          sales: 1000,
+          executive: 0,
+          production: 0,
+          assembly: 0,
+          total: 1000,
+          status: 'Approved',
+        },
+        {
+          employee_id: 9,
+          employee_code: 'EMP-0009',
+          employee_name: 'Employee Nine',
+          branch: 'Johar Town',
+          sales: 500,
+          executive: 0,
+          production: 0,
+          assembly: 0,
+          total: 500,
+          status: 'Rejected',
+        },
+      ],
+    });
+    httpMock.expectOne(detailUrl(5)).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({
+      status: true,
+      data: [
+        {
+          employee_id: 5,
+          employee_code: 'EMP-0005',
+          employee_name: 'Employee Five',
+          branch: 'DHA',
+          total_commission: 1000,
+          batch_ids: [1],
+          status: 'Approved',
+        },
+        {
+          employee_id: 9,
+          employee_code: 'EMP-0009',
+          employee_name: 'Employee Nine',
+          branch: 'Johar Town',
+          total_commission: 500,
+          batch_ids: [2],
+          status: 'Rejected',
+        },
+      ],
+    });
+
+    expect(component.filteredPayableRecords().length).toBe(2);
+    component.setPayableStatusFilter('Approve');
+    expect(component.filteredPayableRecords().map((record) => record.id)).toEqual(['5']);
+    component.setPayableStatusFilter('Rejected');
+    expect(component.filteredPayableRecords().map((record) => record.id)).toEqual(['9']);
+    component.setPayableStatusFilter('ALL');
+    expect(component.filteredPayableRecords().length).toBe(2);
+  });
 });

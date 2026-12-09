@@ -98,6 +98,15 @@
           />
         </label>
         <div class="register-export-actions">
+          <button
+            type="button"
+            class="button button--primary"
+            title="Approve all employees currently shown in the register"
+            [disabled]="isApprovingAll() || isLoading() || statusUpdatingIds().length > 0 || !approvableEmployees().length"
+            (click)="approveAllVisibleEmployees()"
+          >
+            {{ isApprovingAll() ? 'Approving...' : 'Approve All' }}
+          </button>
           <button type="button" class="button button--secondary" (click)="exportExcel()">
             <ui5-icon name="table-view" aria-hidden="true"></ui5-icon>
             Export Excel
@@ -179,7 +188,7 @@
                       [attr.aria-label]="'Status for ' + record.employee"
                       [ngModel]="record.status"
                       (ngModelChange)="setEmployeeStatus(record, $event)"
-                      [disabled]="isEmployeeStatusUpdating(record.id)"
+                      [disabled]="isApprovingAll() || isEmployeeStatusUpdating(record.id)"
                       (click)="$event.stopPropagation()"
                       (keydown)="$event.stopPropagation()"
                     >
@@ -285,6 +294,18 @@
             (ngModelChange)="setToDate($event)"
           />
         </label>
+        <label class="status-filter">
+          <span class="visually-hidden">Filter payable commissions by status</span>
+          <select
+            aria-label="Filter payable commissions by status"
+            [ngModel]="payableStatusFilter()"
+            (ngModelChange)="setPayableStatusFilter($event)"
+          >
+            <option value="ALL">ALL</option>
+            <option value="Approve">Approve</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+        </label>
         <span class="table-hint">Period {{ period() }}</span>
       </div>
     </div>
@@ -310,7 +331,7 @@
                 <td colspan="5" class="empty-state">{{ payableError() }}</td>
               </tr>
             } @else {
-              @for (record of payableRecords(); track record.id) {
+              @for (record of filteredPayableRecords(); track record.id) {
                 <tr>
                   <td class="employee-name">{{ record.employee }}</td>
                   <td>{{ record.employeeCode }}</td>

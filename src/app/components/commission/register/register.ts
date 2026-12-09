@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, CUSTOM_ELEMENTS_SCHEMA, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { catchError, concatMap, from, map, of, toArray } from 'rxjs';
 import { apiUrl, publicApiUrl } from '../../../config/api.config';
 
 interface CommissionEmployeeRecord {
@@ -52,6 +53,7 @@ interface PayrollPayableRecord {
   branch: string;
   totalCommission: number;
   batchIds: string[];
+  status: string | null;
 }
 
 const COMMISSION_REGISTER_PERIOD = '2026-11';
@@ -90,6 +92,7 @@ export class CommissionRegisterComponent implements OnInit {
   readonly employees = signal<CommissionEmployeeRecord[]>([]);
   readonly summary = signal<CommissionRegisterSummary | null>(null);
   readonly payableRecords = signal<PayrollPayableRecord[]>([]);
+  readonly payableStatusFilter = signal('ALL');
   readonly branches = signal<string[]>([]);
   readonly searchText = signal('');
   readonly statusFilter = signal('All Statuses');
@@ -99,6 +102,7 @@ export class CommissionRegisterComponent implements OnInit {
   readonly notice = signal('');
   readonly statusError = signal('');
   readonly statusUpdatingIds = signal<string[]>([]);
+  readonly isApprovingAll = signal(false);
   readonly isLoading = signal(true);
   readonly loadError = signal('');
   readonly isLoadingDetails = signal(false);
@@ -121,6 +125,20 @@ export class CommissionRegisterComponent implements OnInit {
           record.employeeCode.toLowerCase().includes(query)) &&
         (status === 'All Statuses' || record.status === status) &&
         (branch === 'All Branches' || record.branch === branch),
+    );
+  });
+  readonly approvableEmployees = computed(() =>
+    this.filteredEmployees().filter((record) => record.status !== 'Approve'),
+  );
+  readonly filteredPayableRecords = computed(() => {
+    const status = this.payableStatusFilter();
+    if (status === 'ALL') {
+      return this.payableRecords();
+    }
+
+    const employeeStatuses = new Map(this.employees().map((record) => [record.id, record.status]));
+    return this.payableRecords().filter(
+      (record) => (record.status ?? employeeStatuses.get(record.id)) === status,
     );
   });
 
@@ -183,9 +201,16 @@ export class CommissionRegisterComponent implements OnInit {
     this.loadRegister();
   }
 
+  setPayableStatusFilter(value: string): void {
+    if (['ALL', 'Approve', 'Rejected'].includes(value)) {
+      this.payableStatusFilter.set(value);
+    }
+  }
+
   setEmployeeStatus(record: CommissionEmployeeRecord, status: string): void {
     if (
       !this.statusOptions.includes(status) ||
+      this.isApprovingAll() ||
       this.statusUpdatingIds().includes(record.id) ||
       record.status === status
     ) {
@@ -236,6 +261,104 @@ export class CommissionRegisterComponent implements OnInit {
         );
       },
     });
+  }
+
+  approveAllVisibleEmployees(): void {
+    if (this.isApprovingAll() || this.isLoading() || this.statusUpdatingIds().length > 0) {
+      return;
+    }
+
+    const records = this.approvableEmployees();
+    if (!records.length) {
+      return;
+    }
+
+    const eligibleRecords = records.filter((record) => {
+      const employeeId = Number(record.id);
+      return Boolean(record.employeeCode) && Number.isSafeInteger(employeeId) && employeeId > 0;
+    });
+    const failures = records
+      .filter((record) => !eligibleRecords.includes(record))
+      .map((record) =>
+        `${record.employee}: ${record.employeeCode ? 'employee ID is invalid.' : 'employee code is missing.'}`,
+      );
+
+    if (!eligibleRecords.length) {
+      this.statusError.set(`Unable to approve commissions. ${failures.join(' ')}`);
+      return;
+    }
+
+    const period = this.period();
+    const fromDate = this.fromDate();
+    const toDate = this.toDate();
+    const url = publicApiUrl('commission-register-status');
+    this.isApprovingAll.set(true);
+    this.statusError.set('');
+    this.statusUpdatingIds.update((ids) => [
+      ...new Set([...ids, ...eligibleRecords.map((record) => record.id)]),
+    ]);
+
+    from(eligibleRecords)
+      .pipe(
+        concatMap((record) =>
+          this.http
+            .post<unknown>(url, {
+              employee_id: Number(record.id),
+              employee_code: record.employeeCode,
+              status: 'Approve',
+              period,
+              from_date: fromDate,
+              to_date: toDate,
+            })
+            .pipe(
+              map((response) => ({
+                record,
+                error:
+                  this.isRecord(response) && response['status'] === false
+                    ? this.apiMessage(response) || `Unable to approve ${record.employee}.`
+                    : null,
+              })),
+              catchError((error: unknown) =>
+                of({
+                  record,
+                  error: this.apiErrorMessage(error, `Unable to approve ${record.employee}.`),
+                }),
+              ),
+            ),
+        ),
+        toArray(),
+      )
+      .subscribe((results) => {
+        const approvedIds = new Set<string>();
+        for (const result of results) {
+          if (result.error) {
+            failures.push(`${result.record.employee}: ${result.error}`);
+          } else {
+            approvedIds.add(result.record.id);
+          }
+        }
+
+        this.employees.update((employees) =>
+          employees.map((record) =>
+            approvedIds.has(record.id) ? { ...record, status: 'Approve' } : record,
+          ),
+        );
+        this.statusUpdatingIds.update((ids) =>
+          ids.filter((id) => !eligibleRecords.some((record) => record.id === id)),
+        );
+        this.isApprovingAll.set(false);
+        this.statusError.set(
+          failures.length
+            ? `${failures.length} commission status update(s) failed. ${failures.join(' ')}`
+            : '',
+        );
+        this.notice.set(
+          `${approvedIds.size} employee(s) approved${failures.length ? '; see the error for unsuccessful updates' : '.'}`,
+        );
+        this.refreshSelectedEmployee();
+        this.loadRegister();
+        this.loadPayableCommissions();
+      });
   }
 
   isEmployeeStatusUpdating(recordId: string): boolean {
@@ -636,6 +759,8 @@ export class CommissionRegisterComponent implements OnInit {
         branch: this.valueAsString(item['branch']),
         totalCommission,
         batchIds: this.valueAsStringArray(item['batch_ids']),
+        status:
+          typeof item['status'] === 'string' ? this.normalizeStatus(item['status']) : null,
       };
     });
     return records.some((record) => record === null)
