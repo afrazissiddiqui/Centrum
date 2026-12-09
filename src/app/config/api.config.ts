@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://116.203.172.106:8084/centrum_test';
+const API_BASE_URL = '/centrum-api';
 export const AHCP_API_BASE_URL = '/centrum-api';
 
 

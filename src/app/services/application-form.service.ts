@@ -234,6 +234,11 @@ export interface EmployeeRosterAddPayload {
   data: EmployeeRosterRow[];
 }
 
+export interface EmployeeRosterUpdatePayload {
+  shift: string;
+  note: string;
+}
+
 export interface EmployeeRosterListRecord {
   id?: string;
   created_at?: string;
@@ -300,8 +305,9 @@ export function canonicalizeEmployeeCodeValue(value: string): string {
 
   return trimmed;
 }
-const EMPLOYEE_ROSTER_ADD_URL = apiUrl('employee-roster-add');
-const EMPLOYEE_ROSTER_LIST_URL = apiUrl('employee-roster-list');
+const EMPLOYEE_ROSTER_ADD_URL = publicApiUrl('employee-roster-add');
+const EMPLOYEE_ROSTER_LIST_URL = publicApiUrl('employee-roster-list');
+const EMPLOYEE_ROSTER_UPDATE_URL = publicApiUrl('employee-roster-update');
 
 export interface EmployeeProfileEducationPayload {
   institute: string;
@@ -936,6 +942,11 @@ export class ApplicationFormService {
 
   addEmployeeRoster(payload: EmployeeRosterAddPayload): Observable<unknown> {
     return this.http.post(EMPLOYEE_ROSTER_ADD_URL, payload);
+  }
+
+  updateEmployeeRoster(id: string | number, payload: EmployeeRosterUpdatePayload): Observable<unknown> {
+    const identifier = encodeURIComponent(String(id));
+    return this.http.post(`${EMPLOYEE_ROSTER_UPDATE_URL}/${identifier}`, payload);
   }
 
   fetchEmployeeRosterList(): Observable<EmployeeRosterListRecord[]> {

@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map, tap } from 'rxjs';
-import { apiUrl } from '../config/api.config';
+import { apiUrl, publicApiUrl } from '../config/api.config';
 
 export interface WorkstationRecord {
   id: string | number;
@@ -32,8 +32,8 @@ export interface WorkstationPayload {
   status: number | string;
 }
 
-const WORKSTATION_LIST_URL = apiUrl('workstation-list');
-const WORKSTATION_ADD_URL = apiUrl('workstation-add');
+const WORKSTATION_LIST_URL = publicApiUrl('workstation-list', '/centrum-api');
+const WORKSTATION_ADD_URL = publicApiUrl('workstation-add', '/centrum-api');
 const WORKSTATION_UPDATE_URL = apiUrl('workstation-update');
 const WORKSTATION_DETAIL_URL = apiUrl('workstation-detail');
 const WORKSTATION_DELETE_URL = apiUrl('workstation-delete');

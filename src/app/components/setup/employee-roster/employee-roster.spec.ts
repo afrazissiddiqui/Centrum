@@ -3,17 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { ApplicationFormDetail, ApplicationFormRecord, EmployeeRosterListRecord } from '../../../services/application-form.service';
 import {
   filterUnassignedEmployees,
-  filterShiftApplicableRosterRecords,
   findUnassignedEmployees,
   employeeShiftIsNotApplicable,
   rosterPaidLeaveDates,
   rosterPaidLeaveDays,
   matchesRosterBranch,
-  matchesRosterDepartment,
-  matchesRosterEmployeeSearch,
   rosterDayIndexForMonth,
   rosterBranchName,
   rosterApplicationRecord,
+  rosterEmployeeEntries,
+  findRosterRecordForEmployeeAndDate,
   rosterDaysOffCount,
   indexRosterShifts,
   indexRequestedLeaveDates,
@@ -163,46 +162,14 @@ describe('matchesRosterBranch', () => {
     expect(matchesRosterBranch('03', 'MB')).toBe(true);
     expect(matchesRosterBranch('Johar_Town', 'Johar Town')).toBe(true);
   });
-});
 
-describe('matchesRosterDepartment', () => {
-  it('matches departments without case or surrounding/internal spacing differences', () => {
-    expect(matchesRosterDepartment('  Human   Resources ', 'Human Resources')).toBe(true);
-    expect(matchesRosterDepartment('finance', 'Finance')).toBe(true);
-    expect(matchesRosterDepartment('Finance', 'Operations')).toBe(false);
-    expect(matchesRosterDepartment('', 'Finance')).toBe(false);
-    expect(matchesRosterDepartment('', 'All Departments')).toBe(true);
-  });
-});
+  it('matches API branch options by either employee branch ID or name', () => {
+    const branchOptions = [{ id: '8', name: 'North Branch' }];
 
-describe('matchesRosterEmployeeSearch', () => {
-  const employee = {
-    EmployeeCode: 'E002',
-    EmployeeName: 'Sara Ahmed',
-    userId: 'sara.ahmed',
-    ExtEmpNo: '00002222',
-    Department: 'Finance',
-    Designation: 'Officer',
-    detail: { loginDetails: { legacyCode: 'LEG-0022' } },
-  } as ApplicationFormRecord;
-
-  it('matches employee username, ID, and legacy codes', () => {
-    expect(matchesRosterEmployeeSearch(employee, 'sara.ahmed')).toBe(true);
-    expect(matchesRosterEmployeeSearch(employee, 'E002')).toBe(true);
-    expect(matchesRosterEmployeeSearch(employee, 'LEG-0022')).toBe(true);
-    expect(matchesRosterEmployeeSearch(employee, '00002222')).toBe(true);
-  });
-
-  it('matches legacy codes without case sensitivity or surrounding whitespace', () => {
-    expect(matchesRosterEmployeeSearch(employee, '  leg-0022 ')).toBe(true);
-  });
-
-  it('can limit search results to legacy codes only', () => {
-    expect(matchesRosterEmployeeSearch(employee, 'LEG-0022', true)).toBe(true);
-    expect(matchesRosterEmployeeSearch(employee, '00002222', true)).toBe(true);
-    expect(matchesRosterEmployeeSearch(employee, 'Sara Ahmed', true)).toBe(false);
-    expect(matchesRosterEmployeeSearch(employee, 'E002', true)).toBe(false);
-    expect(matchesRosterEmployeeSearch(employee, 'sara.ahmed', true)).toBe(false);
+    expect(matchesRosterBranch('8', '8', branchOptions)).toBe(true);
+    expect(matchesRosterBranch('North Branch', '8', branchOptions)).toBe(true);
+    expect(matchesRosterBranch('South Branch', '8', branchOptions)).toBe(false);
+    expect(matchesRosterBranch('South Branch', 'All Branches', branchOptions)).toBe(true);
   });
 });
 
@@ -240,7 +207,6 @@ describe('rosterApplicationRecord', () => {
 
     expect(employee.ExtEmpNo).toBe('00002222');
     expect(employee.detail?.loginDetails.legacyCode).toBe('LEG-0022');
-    expect(matchesRosterEmployeeSearch(employee, 'LEG-0022', true)).toBe(true);
   });
 
   it('uses the roster department when the profile only has a placeholder', () => {
@@ -461,25 +427,49 @@ describe('employeeShiftIsNotApplicable', () => {
   });
 });
 
-describe('filterShiftApplicableRosterRecords', () => {
-  it('keeps roster employees whose profile has shift applicability enabled', () => {
-    const applicableRecord = {
-      employee_id: 'Emp-00000041',
-      employee_name: 'Ali Khan',
-    } as EmployeeRosterListRecord;
-    const inapplicableRecord = {
+describe('rosterEmployeeEntries', () => {
+  it('includes every profile, even without a roster row or shift applicability', () => {
+    const rosterOnlyRecord = {
       employee_id: 'Emp-00000042',
       employee_name: 'Sara Ahmed',
     } as EmployeeRosterListRecord;
-    const recordsByEmployee = new Map([
-      ['emp-00000041', applicableRecord],
-      ['emp-00000042', inapplicableRecord],
-    ]);
+    const profileOnly = {
+      EmployeeCode: 'Emp-00000041',
+      EmployeeShiftApplicable: 'No',
+    } as ApplicationFormRecord;
+    const recordsByEmployee = new Map([['emp-00000042', rosterOnlyRecord]]);
+    const profilesByCode = new Map([['emp-00000041', profileOnly]]);
 
-    expect(filterShiftApplicableRosterRecords(
-      recordsByEmployee,
-      new Set(['emp-00000041']),
-    )).toEqual([['emp-00000041', applicableRecord]]);
+    expect(rosterEmployeeEntries(recordsByEmployee, profilesByCode)).toEqual([
+      { employeeCode: 'emp-00000042', record: rosterOnlyRecord, profile: undefined },
+      { employeeCode: 'emp-00000041', record: undefined, profile: profileOnly },
+    ]);
+  });
+});
+
+describe('findRosterRecordForEmployeeAndDate', () => {
+  it('finds the latest matching roster row across employee ID formats', () => {
+    const olderRecord = {
+      id: '1',
+      employee_id: 'Emp-00000005',
+      shift_date: '2026-11-26',
+    } as EmployeeRosterListRecord;
+    const latestRecord = {
+      id: '2',
+      employee_id: '5',
+      shift_date: '2026-11-26T00:00:00.000Z',
+    } as EmployeeRosterListRecord;
+
+    expect(findRosterRecordForEmployeeAndDate(
+      [olderRecord, latestRecord],
+      '5',
+      '2026-11-26',
+    )).toBe(latestRecord);
+    expect(findRosterRecordForEmployeeAndDate(
+      [latestRecord],
+      '5',
+      '2026-11-27',
+    )).toBeUndefined();
   });
 });
 

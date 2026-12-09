@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { publicApiUrl } from '../config/api.config';
 import { ApplicationFormService } from './application-form.service';
 import { glAccountBranchLabel } from '../components/setup/gl-account-determination/gl-account-branch.options';
 
@@ -18,7 +19,7 @@ describe('ApplicationFormService', () => {
     service.fetchEmployeeProfiles().subscribe();
 
     const request = TestBed.inject(HttpTestingController).expectOne(
-      'http://116.203.172.106:8084/centrum_test/public/api/employee-profile-list',
+      publicApiUrl('employee-profile-list'),
     );
     expect(request.request.method).toBe('GET');
     request.flush([]);
@@ -28,7 +29,7 @@ describe('ApplicationFormService', () => {
     service.fetchEmployeeProfileDetail(1).subscribe();
 
     const request = TestBed.inject(HttpTestingController).expectOne(
-      'http://116.203.172.106:8084/centrum_test/public/api/employee-profile-detail/1',
+      publicApiUrl('employee-profile-detail/1'),
     );
     expect(request.request.method).toBe('GET');
     request.flush({ data: { id: 1 } });
@@ -71,7 +72,7 @@ describe('ApplicationFormService', () => {
     service.addEmployeeProfile(payload).subscribe();
 
     const request = TestBed.inject(HttpTestingController).expectOne(
-      'http://116.203.172.106:8084/centrum_test/public/api/employee-profile-add',
+      publicApiUrl('employee-profile-add'),
     );
     expect(request.request.method).toBe('POST');
     expect(request.request.body.jobSpecificationId).toBe('JOB-101');
@@ -277,7 +278,7 @@ describe('ApplicationFormService', () => {
 
     const httpMock = TestBed.inject(HttpTestingController);
     const request = httpMock.expectOne(
-      'http://116.203.172.106:8084/centrum_test/public/api/employee-profile-update/7',
+      publicApiUrl('employee-profile-update/7'),
     );
 
     expect(request.request.body.maximumLoanCapacity).toBe('5000');
@@ -329,11 +330,45 @@ describe('ApplicationFormService', () => {
     service.fetchEmployeeRosterList().subscribe();
 
     const httpMock = TestBed.inject(HttpTestingController);
-    const request = httpMock.expectOne((req) =>
-      req.method === 'GET' && req.url.endsWith('/api/employee-roster-list'),
-    );
+    const request = httpMock.expectOne('/centrum-api/public/api/employee-roster-list');
+    expect(request.request.method).toBe('GET');
 
     request.flush([]);
+  });
+
+  it('posts employee roster rows to the public employee-roster-add API', () => {
+    const payload = {
+      data: [{
+        employee_id: '5',
+        shift_date: '2026-11-26',
+        shift: 'A',
+        role: 'Sales Manager',
+        hub: 'Johar Town',
+        note: 'Regular shift',
+      }],
+    };
+
+    service.addEmployeeRoster(payload).subscribe();
+
+    const request = TestBed.inject(HttpTestingController).expectOne(
+      publicApiUrl('employee-roster-add'),
+    );
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(payload);
+    request.flush({});
+  });
+
+  it('updates an employee roster row by ID through the public API', () => {
+    const payload = { shift: 'B', note: 'Updated shift' };
+
+    service.updateEmployeeRoster(1, payload).subscribe();
+
+    const request = TestBed.inject(HttpTestingController).expectOne(
+      publicApiUrl('employee-roster-update/1'),
+    );
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(payload);
+    request.flush({});
   });
 
   it('includes zero unannounced leaves in the employee profile payload by default', () => {
@@ -400,7 +435,7 @@ describe('ApplicationFormService', () => {
 
     const httpMock = TestBed.inject(HttpTestingController);
     const request = httpMock.expectOne(
-      'http://116.203.172.106:8084/centrum_test/public/api/employee-profile-update/7',
+      publicApiUrl('employee-profile-update/7'),
     );
 
     expect(request.request.body.costCenter).toBeNull();

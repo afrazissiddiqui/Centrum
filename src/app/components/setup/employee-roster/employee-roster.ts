@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, CUSTOM_ELEMENTS_SCHEMA, i
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, concatMap, finalize, forkJoin, from, map, MonoTypeOperatorFunction, Observable, of, retry, Subscription, switchMap, tap, throwError, timer, toArray } from 'rxjs';
-import { ApplicationFormDetail, ApplicationFormRecord, ApplicationFormService, canonicalizeEmployeeCodeValue, EmployeeProfileAddPayload, EmployeeRosterAddPayload, EmployeeRosterListRecord } from '../../../services/application-form.service';
+import { ApplicationFormBranchOption, ApplicationFormDetail, ApplicationFormRecord, ApplicationFormService, canonicalizeEmployeeCodeValue, EmployeeProfileAddPayload, EmployeeRosterAddPayload, EmployeeRosterListRecord } from '../../../services/application-form.service';
 import { AlertService } from '../../../services/alert.service';
 import {
   AttendanceDailyRecord,
@@ -21,7 +21,6 @@ import { formatApiErrorMessage } from '../../../utils/api-error.util';
 import { resolveBranchNameFromBplId } from '../../../utils/branch-name.util';
 import { countUnannouncedLeaveDaysForYear } from '../../../utils/unannounced-leave-count.util';
 import { PageToolbarComponent } from '../../page-toolbar/page-toolbar';
-import { GatePassDepartmentService } from '../../gate-pass/gate-pass-department.service';
 import { WorkstationRecord, WorkstationService } from '../../../services/workstation.service';
 import { PayrollMasterLayoutService } from '../../HR-Portal/payroll-master/payroll-master-layout.service';
 import { GL_ACCOUNT_BRANCH_OPTIONS } from '../gl-account-determination/gl-account-branch.options';
@@ -141,7 +140,6 @@ interface EmployeeRosterLoadIndex {
 
 interface EmployeeRosterProfileIndex {
   profilesByCode: Map<string, ApplicationFormRecord>;
-  shiftApplicableEmployeeCodes: Set<string>;
   unassignedEmployees: ApplicationFormRecord[];
 }
 
@@ -213,18 +211,12 @@ function buildEmployeeRosterProfileIndex(
   assignedEmployeeCodes: Set<string>,
 ): EmployeeRosterProfileIndex {
   const profilesByCode = new Map<string, ApplicationFormRecord>();
-  const shiftApplicableEmployeeCodes = new Set<string>();
   const seenUnassignedCodes = new Set<string>();
   const unassignedEmployees: ApplicationFormRecord[] = [];
   for (const profile of profiles) {
     const employeeCode = normalizeEmployeeCodeForRoster(profile.EmployeeCode);
     const shiftApplicable = employeeShiftIsApplicable(profile);
     profilesByCode.set(employeeCode, profile);
-    if (shiftApplicable && employeeCode) {
-      shiftApplicableEmployeeCodes.add(employeeCode);
-    } else {
-      shiftApplicableEmployeeCodes.delete(employeeCode);
-    }
     if (
       shiftApplicable &&
       employeeCode &&
@@ -235,16 +227,7 @@ function buildEmployeeRosterProfileIndex(
       unassignedEmployees.push(profile);
     }
   }
-  return { profilesByCode, shiftApplicableEmployeeCodes, unassignedEmployees };
-}
-
-export function filterShiftApplicableRosterRecords(
-  recordsByEmployee: Map<string, EmployeeRosterListRecord>,
-  shiftApplicableEmployeeCodes: Set<string>,
-): Array<[string, EmployeeRosterListRecord]> {
-  return Array.from(recordsByEmployee).filter(([employeeCode]) =>
-    shiftApplicableEmployeeCodes.has(employeeCode),
-  );
+  return { profilesByCode, unassignedEmployees };
 }
 
 function normalizeEmployeeCodeForRoster(value: string | null | undefined): string {
@@ -253,43 +236,69 @@ function normalizeEmployeeCodeForRoster(value: string | null | undefined): strin
   return numericCode ? `emp-${numericCode.padStart(8, '0')}` : normalized;
 }
 
+export function rosterEmployeeEntries(
+  recordsByEmployee: Map<string, EmployeeRosterListRecord>,
+  profilesByCode: Map<string, ApplicationFormRecord>,
+): Array<{
+  employeeCode: string;
+  record: EmployeeRosterListRecord | undefined;
+  profile: ApplicationFormRecord | undefined;
+}> {
+  const employeeCodes = new Set([...recordsByEmployee.keys(), ...profilesByCode.keys()]);
+  return Array.from(employeeCodes)
+    .filter((employeeCode) => Boolean(employeeCode))
+    .map((employeeCode) => ({
+      employeeCode,
+      record: recordsByEmployee.get(employeeCode),
+      profile: profilesByCode.get(employeeCode),
+    }));
+}
+
+export function findRosterRecordForEmployeeAndDate(
+  records: EmployeeRosterListRecord[],
+  employeeId: string,
+  shiftDate: string,
+): EmployeeRosterListRecord | undefined {
+  const employeeCode = normalizeEmployeeCodeForRoster(employeeId);
+  const targetDate = rosterDateParts(shiftDate);
+  if (!employeeCode || !targetDate) {
+    return undefined;
+  }
+
+  const matchingRecords = records.filter((record) => {
+    const recordDate = rosterDateParts(record.shift_date);
+    return normalizeEmployeeCodeForRoster(record.employee_id) === employeeCode &&
+      recordDate?.year === targetDate.year &&
+      recordDate.monthIndex === targetDate.monthIndex &&
+      recordDate.dayIndex === targetDate.dayIndex;
+  });
+
+  return matchingRecords.reduce<EmployeeRosterListRecord | undefined>(
+    (latest, record) => !latest || compareRosterRecordVersion(latest, record) <= 0 ? record : latest,
+    undefined,
+  );
+}
+
 export function rosterBranchName(value: string | null | undefined): string {
   const branch = String(value ?? '').trim();
   return resolveBranchNameFromBplId(branch);
 }
 
-export function matchesRosterBranch(employeeBranch: string, selectedBranch: string): boolean {
-  return selectedBranch === 'All Branches' ||
-    rosterBranchName(employeeBranch).toLowerCase() === rosterBranchName(selectedBranch).toLowerCase();
-}
-
-export function matchesRosterDepartment(employeeDepartment: string | null | undefined, selectedDepartment: string): boolean {
-  if (selectedDepartment === 'All Departments') {
+export function matchesRosterBranch(
+  employeeBranch: string,
+  selectedBranch: string,
+  branchOptions: readonly ApplicationFormBranchOption[] = [],
+): boolean {
+  if (!selectedBranch || selectedBranch === ALL_BRANCHES_FILTER) {
     return true;
   }
-  const normalizeDepartment = (department: string | null | undefined): string =>
-    String(department ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
-  return normalizeDepartment(employeeDepartment) === normalizeDepartment(selectedDepartment);
-}
 
-export function matchesRosterEmployeeSearch(
-  employee: ApplicationFormRecord,
-  searchText: string,
-  legacyCodeOnly = false,
-): boolean {
-  const query = searchText.trim().toLowerCase();
-  const searchableValues = legacyCodeOnly
-    ? [employee.ExtEmpNo, employee.detail?.loginDetails?.legacyCode]
-    : [
-    employee.EmployeeName,
-    employee.EmployeeCode,
-    employee.userId,
-    employee.ExtEmpNo,
-    employee.detail?.loginDetails?.legacyCode,
-    employee.Designation,
-    employee.Department,
-  ];
-  return !query || searchableValues.some((value) => String(value ?? '').toLowerCase().includes(query));
+  const selectedOption = branchOptions.find((branch) => branch.id === selectedBranch);
+  const selectedName = selectedOption?.name ?? selectedBranch;
+  const normalize = (value: string): string =>
+    value.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  return normalize(employeeBranch) === normalize(selectedBranch) ||
+    normalize(rosterBranchName(employeeBranch)) === normalize(rosterBranchName(selectedName));
 }
 
 export function rosterApplicationRecord(
@@ -957,7 +966,6 @@ export class EmployeeRosterComponent implements OnInit {
   private readonly employeeService = inject(ApplicationFormService);
   private readonly attendanceService = inject(AttendanceManagementService);
   private readonly alertService = inject(AlertService);
-  private readonly departmentService = inject(GatePassDepartmentService);
   private readonly initialCalendarPeriod = rosterPeriodForDate(new Date());
   readonly workstationService = inject(WorkstationService);
   private readonly leaveApplicationService = inject(LeaveApplicationService);
@@ -968,6 +976,8 @@ export class EmployeeRosterComponent implements OnInit {
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly employees = signal<RosterEmployee[]>([]);
+  readonly branchOptions = signal<ApplicationFormBranchOption[]>([]);
+  readonly selectedBranch = signal(ALL_BRANCHES_FILTER);
   readonly leaveApplications = signal<LeaveApplicationRecord[]>([]);
   readonly requestedLeaveDateKeys = computed(() =>
     indexRequestedLeaveDates(this.leaveApplications(), this.monthLabel()),
@@ -992,13 +1002,6 @@ export class EmployeeRosterComponent implements OnInit {
   private rosterRecords: EmployeeRosterListRecord[] = [];
   private rosterShiftIndex = new Map<string, Map<string, ShiftCode[]>>();
   private originalRosterShifts = new Map<string, string[]>();
-  readonly searchText = signal('');
-  readonly legacyCodeSearchOnly = signal(false);
-  readonly selectedHub = signal('All Branches');
-  readonly rosterBranchOptions = ['All Branches', ...ROSTER_BRANCH_OPTIONS];
-  readonly selectedDepartment = signal('All Departments');
-  readonly selectedDepartmentCode = signal('');
-  readonly departmentOptions = this.departmentService.departments;
   readonly monthLabel = signal(this.initialCalendarPeriod.monthLabel);
   readonly selectedMonthHalf = signal<MonthHalf>(this.initialCalendarPeriod.monthHalf);
   readonly selectedCell = signal<{ employeeCode: string; day: number } | null>(null);
@@ -1359,19 +1362,11 @@ export class EmployeeRosterComponent implements OnInit {
     }).filter((holiday) => holiday.weekday === 'Saturday' || holiday.weekday === 'Sunday');
   });
 
-  readonly filteredEmployees = computed(() => {
-    const department = this.selectedDepartment();
-    return this.employees().filter((employee) => {
-      const matchesBranch = matchesRosterBranch(employee.hub, this.selectedHub());
-      const matchesDepartment = matchesRosterDepartment(employee.Department, department);
-      const matchesSearch = matchesRosterEmployeeSearch(
-        employee,
-        this.searchText(),
-        this.legacyCodeSearchOnly(),
-      );
-      return matchesBranch && matchesDepartment && matchesSearch;
-    });
-  });
+  readonly filteredEmployees = computed(() =>
+    this.employees().filter((employee) =>
+      matchesRosterBranch(employee.hub, this.selectedBranch(), this.branchOptions()),
+    ),
+  );
 
   readonly filteredUnassignedEmployees = computed(() => {
     return filterUnassignedEmployees(
@@ -1387,7 +1382,6 @@ export class EmployeeRosterComponent implements OnInit {
   readonly eveningCount = computed(() => this.employees().filter((employee) => employee.shifts.some((shift) => this.shiftName(shift) === 'Evening')).length);
   readonly nightCount = computed(() => this.employees().filter((employee) => employee.shifts.some((shift) => this.shiftName(shift) === 'Night')).length);
   readonly unassignedCount = computed(() => this.unassignedEmployees().length);
-  readonly activeCount = computed(() => this.filteredEmployees().length);
   readonly employeeDaysOff = computed(() => {
     const workstations = this.workstationService.workstations();
     return new Map(
@@ -1405,7 +1399,7 @@ export class EmployeeRosterComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.departmentService.ensureLoaded().subscribe();
+    this.loadBranchOptions();
     this.loadWorkstations();
     this.loadEmployees();
   }
@@ -1428,10 +1422,16 @@ export class EmployeeRosterComponent implements OnInit {
     });
   }
 
-  onDepartmentChange(departmentName: string): void {
-    this.selectedDepartment.set(departmentName);
-    const department = this.departmentOptions().find((item) => item.name === departmentName);
-    this.selectedDepartmentCode.set(department?.id ?? '');
+  private loadBranchOptions(): void {
+    this.employeeService.fetchCommissionBranches().subscribe({
+      next: (branches) => this.branchOptions.set(branches),
+      error: (error: unknown) => {
+        this.alertService.error(
+          'Branch Load Failed',
+          formatApiErrorMessage(error, 'Could not load branch options.'),
+        );
+      },
+    });
   }
 
   openWorkstationLegend(): void {
@@ -1734,7 +1734,6 @@ export class EmployeeRosterComponent implements OnInit {
           const rosterEmployees = this.toRosterEmployees(
             rosterIndex.recordsByEmployee,
             profileIndex.profilesByCode,
-            profileIndex.shiftApplicableEmployeeCodes,
           );
           this.employees.set(rosterEmployees);
           this.originalRosterShifts = new Map(
@@ -2132,7 +2131,7 @@ export class EmployeeRosterComponent implements OnInit {
       ...this.toRosterEmployee(employee, 0),
       hub: rosterBranchName(
         employee.detail?.personalInfo?.branchLocation || employee.detail?.requisition?.location,
-      ) || this.selectedHub(),
+      ) || 'Lahore HO',
       shifts: this.fullMonthDays().map(() => '+'),
     });
     this.unassignedSelectedShift.set(null);
@@ -2233,8 +2232,7 @@ export class EmployeeRosterComponent implements OnInit {
     };
 
     this.saving.set(true);
-    this.employeeService
-      .addEmployeeRoster(payload)
+    this.saveRosterRows(payload.data)
       .pipe(
         concatMap(() => this.employeeService.updateEmployeeProfile(profileId, profilePayload).pipe(
           map((): EmployeeRosterProfileFlagUpdateResult => ({
@@ -2314,14 +2312,13 @@ export class EmployeeRosterComponent implements OnInit {
         shift_date: this.rosterDate(day.date),
         shift: this.toApiShift(this.shiftForFullMonth(employee, index)),
         role: employee.role,
-        hub: employee.hub || this.selectedHub(),
+        hub: employee.hub || 'Lahore HO',
         note: null,
       })),
     };
 
     this.saving.set(true);
-    this.employeeService
-      .addEmployeeRoster(payload)
+    this.saveRosterRows(payload.data)
       .pipe(finalize(() => this.saving.set(false)))
       .subscribe({
         next: () => {
@@ -2696,6 +2693,32 @@ export class EmployeeRosterComponent implements OnInit {
     return value.trim().match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
   }
 
+  private saveRosterRows(rows: EmployeeRosterAddPayload['data']): Observable<unknown> {
+    const requests: Observable<unknown>[] = [];
+    const rowsToAdd: EmployeeRosterAddPayload['data'] = [];
+
+    for (const row of rows) {
+      const existingRecord = findRosterRecordForEmployeeAndDate(
+        this.rosterRecords,
+        row.employee_id,
+        row.shift_date,
+      );
+      if (existingRecord?.id) {
+        requests.push(this.employeeService.updateEmployeeRoster(existingRecord.id, {
+          shift: row.shift,
+          note: 'Updated shift',
+        }));
+      } else {
+        rowsToAdd.push(row);
+      }
+    }
+
+    if (rowsToAdd.length) {
+      requests.push(this.employeeService.addEmployeeRoster({ data: rowsToAdd }));
+    }
+    return requests.length ? forkJoin(requests) : of([]);
+  }
+
   private syncRosterRecords(rows: EmployeeRosterAddPayload['data']): void {
     for (const row of rows) {
       const normalizedEmployeeCode = this.normalizeRosterEmployeeCode(row.employee_id);
@@ -3068,13 +3091,12 @@ export class EmployeeRosterComponent implements OnInit {
           shift_date: this.rosterDate(dialog.dayDate),
           shift: this.toApiShift(dialog.shift),
           role: dialog.employee.role,
-          hub: dialog.employee.hub || this.selectedHub(),
+          hub: dialog.employee.hub || 'Lahore HO',
           note: null,
         }],
       };
       this.saving.set(true);
-      this.employeeService
-        .addEmployeeRoster(payload)
+      this.saveRosterRows(payload.data)
         .pipe(finalize(() => this.saving.set(false)))
         .subscribe({
           next: () => {
@@ -3251,7 +3273,7 @@ export class EmployeeRosterComponent implements OnInit {
               shift_date: this.rosterDate(day.date),
               shift: this.toApiShift(currentShift),
               role: employee.role,
-              hub: employee.hub || this.selectedHub(),
+              hub: employee.hub || 'Lahore HO',
               note: null,
             }];
       });
@@ -3262,13 +3284,8 @@ export class EmployeeRosterComponent implements OnInit {
       return;
     }
 
-    const payload: EmployeeRosterAddPayload = {
-      data: changedRows,
-    };
-
     this.saving.set(true);
-    this.employeeService
-      .addEmployeeRoster(payload)
+    this.saveRosterRows(changedRows)
       .pipe(finalize(() => this.saving.set(false)))
       .subscribe({
         next: () => {
@@ -3344,7 +3361,6 @@ export class EmployeeRosterComponent implements OnInit {
   private toRosterEmployees(
     recordsByEmployee: Map<string, EmployeeRosterListRecord>,
     profilesByCode: Map<string, ApplicationFormRecord>,
-    shiftApplicableEmployeeCodes: Set<string>,
   ): RosterEmployee[] {
     const monthKey = rosterMonthKey(this.monthLabel());
     const monthShifts = this.rosterShiftIndex.get(monthKey);
@@ -3353,20 +3369,26 @@ export class EmployeeRosterComponent implements OnInit {
       () => '+',
     );
 
-    return filterShiftApplicableRosterRecords(recordsByEmployee, shiftApplicableEmployeeCodes)
-      .map(([employeeCode, record], index) => {
-        const profile = profilesByCode.get(employeeCode);
-        const rosterEmployee = this.toRosterEmployee(rosterApplicationRecord(record, profile), index);
-        return {
+    return rosterEmployeeEntries(recordsByEmployee, profilesByCode)
+      .flatMap(({ employeeCode, record, profile }, index): RosterEmployee[] => {
+        const applicationRecord = record
+          ? rosterApplicationRecord(record, profile)
+          : profile;
+        if (!applicationRecord) {
+          return [];
+        }
+
+        const rosterEmployee = this.toRosterEmployee(applicationRecord, index);
+        return [{
           ...rosterEmployee,
           hub: rosterBranchName(
             profile?.detail?.personalInfo.branchLocation ||
             profile?.detail?.requisition.location ||
-            record.hub,
-          ),
-          role: record.role || record.designation || rosterEmployee.role,
+            record?.hub,
+          ) || rosterEmployee.hub,
+          role: record?.role || record?.designation || profile?.Designation || rosterEmployee.role,
           shifts: [...(monthShifts?.get(employeeCode) ?? emptyMonthShifts)],
-        };
+        }];
       });
   }
 
