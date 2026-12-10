@@ -45,7 +45,7 @@
         <ui5-icon name="account" aria-hidden="true"></ui5-icon>
       </div>
       <strong>PKR {{ formatPkr(registerTotal()) }}</strong>
-      <small>Consolidated {{ period() }}</small>
+      <small>Consolidated {{ registerPeriod() }}</small>
     </article>
     <article class="summary-card">
       <div class="summary-card__top">
@@ -82,9 +82,9 @@
           <input
             type="date"
             aria-label="From Date"
-            [ngModel]="fromDate()"
-            [max]="toDate() || null"
-            (ngModelChange)="setFromDate($event)"
+            [ngModel]="registerFromDate()"
+            [max]="registerToDate() || null"
+            (ngModelChange)="setRegisterFromDate($event)"
           />
         </label>
         <label class="register-date-field">
@@ -92,9 +92,9 @@
           <input
             type="date"
             aria-label="To Date"
-            [ngModel]="toDate()"
-            [min]="fromDate() || null"
-            (ngModelChange)="setToDate($event)"
+            [ngModel]="registerToDate()"
+            [min]="registerFromDate() || null"
+            (ngModelChange)="setRegisterToDate($event)"
           />
         </label>
         <div class="register-export-actions">
@@ -279,9 +279,9 @@
           <input
             type="date"
             aria-label="Payable commissions from date"
-            [ngModel]="fromDate()"
-            [max]="toDate() || null"
-            (ngModelChange)="setFromDate($event)"
+            [ngModel]="payableFromDate()"
+            [max]="payableToDate() || null"
+            (ngModelChange)="setPayableFromDate($event)"
           />
         </label>
         <label class="register-date-field">
@@ -289,9 +289,9 @@
           <input
             type="date"
             aria-label="Payable commissions to date"
-            [ngModel]="toDate()"
-            [min]="fromDate() || null"
-            (ngModelChange)="setToDate($event)"
+            [ngModel]="payableToDate()"
+            [min]="payableFromDate() || null"
+            (ngModelChange)="setPayableToDate($event)"
           />
         </label>
         <label class="status-filter">
@@ -306,7 +306,7 @@
             <option value="Rejected">Rejected</option>
           </select>
         </label>
-        <span class="table-hint">Period {{ period() }}</span>
+        <span class="table-hint">Period {{ payablePeriod() }}</span>
       </div>
     </div>
     <div class="register-table-card">

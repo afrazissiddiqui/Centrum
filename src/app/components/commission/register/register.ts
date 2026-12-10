@@ -87,8 +87,12 @@ export class CommissionRegisterComponent implements OnInit {
   private detailsRequestVersion = 0;
 
   readonly period = signal(COMMISSION_REGISTER_PERIOD);
-  readonly fromDate = signal(monthDateRange(COMMISSION_REGISTER_PERIOD).fromDate);
-  readonly toDate = signal(monthDateRange(COMMISSION_REGISTER_PERIOD).toDate);
+  readonly registerPeriod = signal(COMMISSION_REGISTER_PERIOD);
+  readonly payablePeriod = signal(COMMISSION_REGISTER_PERIOD);
+  readonly registerFromDate = signal(monthDateRange(COMMISSION_REGISTER_PERIOD).fromDate);
+  readonly registerToDate = signal(monthDateRange(COMMISSION_REGISTER_PERIOD).toDate);
+  readonly payableFromDate = signal(monthDateRange(COMMISSION_REGISTER_PERIOD).fromDate);
+  readonly payableToDate = signal(monthDateRange(COMMISSION_REGISTER_PERIOD).toDate);
   readonly employees = signal<CommissionEmployeeRecord[]>([]);
   readonly summary = signal<CommissionRegisterSummary | null>(null);
   readonly payableRecords = signal<PayrollPayableRecord[]>([]);
@@ -230,12 +234,12 @@ export class CommissionRegisterComponent implements OnInit {
     this.statusUpdatingIds.update((ids) => [...ids, record.id]);
     this.statusError.set('');
     this.http.post<unknown>(url, {
-     employee_id: Number(record.id), 
+     employee_id: Number(record.id),
      employee_code: record.employeeCode,
       status: apiStatus,
-      period: this.period(),
-      from_date: this.fromDate(),
-      to_date: this.toDate(),
+      period: this.registerPeriod(),
+     from_date: this.registerFromDate(),
+     to_date: this.registerToDate(),
     }).subscribe({
       next: (response) => {
         this.finishStatusUpdate(record.id);
@@ -288,9 +292,9 @@ export class CommissionRegisterComponent implements OnInit {
       return;
     }
 
-    const period = this.period();
-    const fromDate = this.fromDate();
-    const toDate = this.toDate();
+    const period = this.registerPeriod();
+    const fromDate = this.registerFromDate();
+    const toDate = this.registerToDate();
     const url = publicApiUrl('commission-register-status');
     this.isApprovingAll.set(true);
     this.statusError.set('');
@@ -376,14 +380,29 @@ export class CommissionRegisterComponent implements OnInit {
   }
 
   setPeriod(value: string): void {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value === this.period()) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+      return;
+    }
+    const dateRange = monthDateRange(value);
+    if (
+      value === this.period() &&
+      this.registerPeriod() === value &&
+      this.payablePeriod() === value &&
+      this.registerFromDate() === dateRange.fromDate &&
+      this.registerToDate() === dateRange.toDate &&
+      this.payableFromDate() === dateRange.fromDate &&
+      this.payableToDate() === dateRange.toDate
+    ) {
       return;
     }
 
     this.period.set(value);
-    const dateRange = monthDateRange(value);
-    this.fromDate.set(dateRange.fromDate);
-    this.toDate.set(dateRange.toDate);
+    this.registerPeriod.set(value);
+    this.payablePeriod.set(value);
+    this.registerFromDate.set(dateRange.fromDate);
+    this.registerToDate.set(dateRange.toDate);
+    this.payableFromDate.set(dateRange.fromDate);
+    this.payableToDate.set(dateRange.toDate);
     this.employees.set([]);
     this.summary.set(null);
     this.branches.set([]);
@@ -396,29 +415,54 @@ export class CommissionRegisterComponent implements OnInit {
     this.loadPayableCommissions();
   }
 
-  setFromDate(value: string): void {
+  setRegisterFromDate(value: string): void {
     if (!value) {
       return;
     }
-    const toDate = this.toDate();
+    const toDate = this.registerToDate();
     const fromDate = toDate && value > toDate ? '' : value;
-    this.fromDate.set(fromDate);
+    this.registerFromDate.set(fromDate);
     if (fromDate) {
       const period = fromDate.slice(0, 7);
       if (/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
-        this.period.set(period);
+        this.registerPeriod.set(period);
       }
     }
-    this.reloadForDateRange();
+    this.reloadRegisterForDateRange();
   }
 
-  setToDate(value: string): void {
+  setRegisterToDate(value: string): void {
     if (!value) {
       return;
     }
-    const fromDate = this.fromDate();
-    this.toDate.set(fromDate && value < fromDate ? '' : value);
-    this.reloadForDateRange();
+    const fromDate = this.registerFromDate();
+    this.registerToDate.set(fromDate && value < fromDate ? '' : value);
+    this.reloadRegisterForDateRange();
+  }
+
+  setPayableFromDate(value: string): void {
+    if (!value) {
+      return;
+    }
+    const toDate = this.payableToDate();
+    const fromDate = toDate && value > toDate ? '' : value;
+    this.payableFromDate.set(fromDate);
+    if (fromDate) {
+      const period = fromDate.slice(0, 7);
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+        this.payablePeriod.set(period);
+      }
+    }
+    this.loadPayableCommissions();
+  }
+
+  setPayableToDate(value: string): void {
+    if (!value) {
+      return;
+    }
+    const fromDate = this.payableFromDate();
+    this.payableToDate.set(fromDate && value < fromDate ? '' : value);
+    this.loadPayableCommissions();
   }
 
   selectEmployee(record: CommissionEmployeeRecord, scrollToDrillDown = false): void {
@@ -458,9 +502,9 @@ export class CommissionRegisterComponent implements OnInit {
 
   private loadRegister(): void {
     const requestVersion = ++this.registerRequestVersion;
-    const period = this.period();
-    const fromDate = this.fromDate();
-    const toDate = this.toDate();
+    const period = this.registerPeriod();
+    const fromDate = this.registerFromDate();
+    const toDate = this.registerToDate();
     this.isLoading.set(true);
     this.loadError.set('');
     const url = publicApiUrl(
@@ -501,13 +545,13 @@ export class CommissionRegisterComponent implements OnInit {
 
   private loadEmployeeDetails(record: CommissionEmployeeRecord): void {
     const requestVersion = ++this.detailsRequestVersion;
-    const fromDate = this.fromDate();
-    const toDate = this.toDate();
+    const fromDate = this.registerFromDate();
+    const toDate = this.registerToDate();
     this.selectedDetails.set([]);
     this.detailError.set('');
     this.isLoadingDetails.set(true);
     const url = publicApiUrl(
-      `commission-register-detail/${encodeURIComponent(record.id)}?period=${encodeURIComponent(this.period())}` +
+      `commission-register-detail/${encodeURIComponent(record.id)}?period=${encodeURIComponent(this.registerPeriod())}` +
         `&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
     );
     this.http.get<unknown>(url).subscribe({
@@ -537,9 +581,9 @@ export class CommissionRegisterComponent implements OnInit {
 
   private loadPayableCommissions(): void {
     const requestVersion = ++this.payableRequestVersion;
-    const period = this.period();
-    const fromDate = this.fromDate();
-    const toDate = this.toDate();
+    const period = this.payablePeriod();
+    const fromDate = this.payableFromDate();
+    const toDate = this.payableToDate();
     this.isLoadingPayables.set(true);
     this.payableError.set('');
     const url = publicApiUrl(
@@ -594,9 +638,8 @@ export class CommissionRegisterComponent implements OnInit {
     this.statusUpdatingIds.update((ids) => ids.filter((id) => id !== recordId));
   }
 
-  private reloadForDateRange(): void {
+  private reloadRegisterForDateRange(): void {
     this.loadRegister();
-    this.loadPayableCommissions();
     const employee = this.selectedEmployee();
     if (employee) {
       this.loadEmployeeDetails(employee);
