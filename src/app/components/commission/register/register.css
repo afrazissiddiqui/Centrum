@@ -2,7 +2,7 @@
   display: block;
   min-height: 100%;
   color: #172b45;
-  font-family: var(--app-font-family, "72", Arial, sans-serif);
+  font-family: var(--app-font-family, '72', Arial, sans-serif);
 }
 
 .commission-register-page,
@@ -49,7 +49,7 @@
 
 .toolbar-pill,
 .toolbar-select select,
-.toolbar-select input[type="month"] {
+.toolbar-select input[type='month'] {
   min-height: 34px;
   padding: 7px 11px;
   color: #25364b;
@@ -63,7 +63,7 @@
 }
 
 .toolbar-select select,
-.toolbar-select input[type="month"] {
+.toolbar-select input[type='month'] {
   cursor: pointer;
 }
 
@@ -84,7 +84,10 @@
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .button--primary {
@@ -109,12 +112,28 @@
   border-color: #9eacbd;
 }
 
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.button--claim {
+  color: #fff;
+  background: #087f5b;
+  border-color: #087f5b;
+}
+
+.button--claim:hover {
+  background: #066b4d;
+  border-color: #066b4d;
+}
+
 .button:focus-visible,
 .register-table tr:focus-visible,
 .search-field input:focus-visible,
 .status-filter select:focus-visible,
 .toolbar-select select:focus-visible,
-.toolbar-select input[type="month"]:focus-visible {
+.toolbar-select input[type='month']:focus-visible {
   outline: 3px solid rgba(37, 99, 160, 0.25);
   outline-offset: 1px;
 }
@@ -151,7 +170,7 @@
 
 .register-summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   padding: 24px 24px 18px;
 }
@@ -270,6 +289,8 @@
 
 .register-export-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -360,7 +381,7 @@
 }
 
 .register-table {
-  min-width: 800px;
+  min-width: 1050px;
 }
 
 .register-table th,
@@ -475,6 +496,77 @@
   color: #a33a3a;
 }
 
+.overlap-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: #8a4b08;
+  font-size: 11px;
+  white-space: normal;
+}
+
+.next-date-button {
+  min-height: 26px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.payout-cell {
+  min-width: 190px;
+  white-space: normal !important;
+}
+
+.payout-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.payout-buttons .button {
+  min-height: 30px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
+.payout-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.payout-badge--claimed {
+  color: #14583e;
+  background: #dff5ea;
+  border-color: #79c6a3;
+}
+
+.payout-badge--payroll {
+  color: #17456d;
+  background: #e4f0fb;
+  border-color: #9fc5e4;
+}
+
+.payout-badge--posted {
+  color: #5b3b82;
+  background: #f0e9fa;
+  border-color: #c9b5e3;
+}
+
+.payout-reference {
+  display: block;
+  margin-top: 4px;
+  color: #526379;
+  font-size: 11px;
+}
+
 .empty-state {
   height: 80px !important;
   color: #667488 !important;
@@ -554,7 +646,7 @@
 
   .toolbar-actions .button,
   .register-export-actions .button {
-    flex: 1;
+    flex: 1 1 145px;
     padding: 0 8px;
     font-size: 11px;
   }

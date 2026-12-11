@@ -20,7 +20,9 @@
       </label>
     </div>
     <div class="toolbar-actions">
-      <button type="button" class="button button--secondary" (click)="exportSummary()">Export Summary</button>
+      <button type="button" class="button button--secondary" (click)="exportSummary()">
+        Export Summary
+      </button>
       <button type="button" class="button button--primary" (click)="fetchSapData()">
         <ui5-icon name="refresh" aria-hidden="true"></ui5-icon>
         Fetch SAP Data
@@ -71,6 +73,22 @@
       <strong>PKR {{ formatPkr(pendingTotal()) }}</strong>
       <small>{{ pendingCount() }} employees awaiting sign-off</small>
     </article>
+    <article class="summary-card">
+      <div class="summary-card__top">
+        <span>Claimed (Direct Paid)</span>
+        <ui5-icon name="save" aria-hidden="true"></ui5-icon>
+      </div>
+      <strong>PKR {{ formatPkr(claimedTotal()) }}</strong>
+      <small>{{ claimedCount() }} employees; excluded from payroll</small>
+    </article>
+    <article class="summary-card">
+      <div class="summary-card__top">
+        <span>Transferred to Payroll</span>
+        <ui5-icon name="activity-items" aria-hidden="true"></ui5-icon>
+      </div>
+      <strong>PKR {{ formatPkr(payrollTransferredTotal()) }}</strong>
+      <small>{{ payrollTransferredCount() }} employees transferred</small>
+    </article>
   </section>
 
   <section class="register-content" aria-labelledby="register-title">
@@ -102,10 +120,31 @@
             type="button"
             class="button button--primary"
             title="Approve all employees currently shown in the register"
-            [disabled]="isApprovingAll() || isLoading() || statusUpdatingIds().length > 0 || !approvableEmployees().length"
+            [disabled]="
+              isApprovingAll() ||
+              isLoading() ||
+              statusUpdatingIds().length > 0 ||
+              !approvableEmployees().length
+            "
             (click)="approveAllVisibleEmployees()"
           >
             {{ isApprovingAll() ? 'Approving...' : 'Approve All' }}
+          </button>
+          <button
+            type="button"
+            class="button button--secondary"
+            [disabled]="isPayoutSubmitting() || !selectedPayoutRecords('claimed').length"
+            (click)="submitPayout('claimed', selectedPayoutRecords('claimed'))"
+          >
+            Claim Selected
+          </button>
+          <button
+            type="button"
+            class="button button--secondary"
+            [disabled]="isPayoutSubmitting() || !selectedPayoutRecords('payroll').length"
+            (click)="submitPayout('payroll', selectedPayoutRecords('payroll'))"
+          >
+            Transfer Selected to Payroll
           </button>
           <button type="button" class="button button--secondary" (click)="exportExcel()">
             <ui5-icon name="table-view" aria-hidden="true"></ui5-icon>
@@ -146,6 +185,15 @@
         <table class="register-table">
           <thead>
             <tr>
+              <th>
+                <input
+                  type="checkbox"
+                  aria-label="Select all payout-eligible employees"
+                  [checked]="allPayoutRecordsSelected()"
+                  (change)="toggleAllPayoutRecords()"
+                  (click)="$event.stopPropagation()"
+                />
+              </th>
               <th>Employee</th>
               <th class="numeric-cell">Sales</th>
               <th class="numeric-cell">Executive</th>
@@ -153,17 +201,18 @@
               <th class="numeric-cell">Assembly</th>
               <th class="numeric-cell">Total (PKR)</th>
               <th>Status</th>
+              <th>Payout Action</th>
               <th class="drilldown-heading">Drill-down</th>
             </tr>
           </thead>
           <tbody>
             @if (isLoading()) {
               <tr>
-                <td colspan="8" class="empty-state">Loading commission register...</td>
+                <td colspan="10" class="empty-state">Loading commission register...</td>
               </tr>
             } @else if (loadError()) {
               <tr>
-                <td colspan="8" class="empty-state">The commission register is unavailable.</td>
+                <td colspan="10" class="empty-state">The commission register is unavailable.</td>
               </tr>
             } @else {
               @for (record of filteredEmployees(); track record.id) {
@@ -175,9 +224,25 @@
                   (keydown.enter)="selectEmployee(record, true)"
                   (keydown.space)="selectEmployee(record, true); $event.preventDefault()"
                 >
+                  <td>
+                    <input
+                      type="checkbox"
+                      [attr.aria-label]="'Select payout for ' + record.employee"
+                      [checked]="selectedPayoutIds().includes(record.id)"
+                      [disabled]="
+                        (!record.canClaim && !record.canTransferToPayroll) ||
+                        record.isLocked ||
+                        record.hasOverlap
+                      "
+                      (change)="togglePayoutSelection(record)"
+                      (click)="$event.stopPropagation()"
+                    />
+                  </td>
                   <td class="employee-name">{{ record.employee }}</td>
                   <td class="numeric-cell">{{ formatPkr(record.sales) }}</td>
-                  <td class="numeric-cell">{{ record.executive ? formatPkr(record.executive) : '–' }}</td>
+                  <td class="numeric-cell">
+                    {{ record.executive ? formatPkr(record.executive) : '–' }}
+                  </td>
                   <td class="numeric-cell">{{ formatPkr(record.production) }}</td>
                   <td class="numeric-cell">{{ formatPkr(record.assembly) }}</td>
                   <td class="numeric-cell total-cell">{{ formatPkr(employeeTotal(record)) }}</td>
@@ -188,18 +253,85 @@
                       [attr.aria-label]="'Status for ' + record.employee"
                       [ngModel]="record.status"
                       (ngModelChange)="setEmployeeStatus(record, $event)"
-                      [disabled]="isApprovingAll() || isEmployeeStatusUpdating(record.id)"
+                      [disabled]="
+                        isApprovingAll() ||
+                        isEmployeeStatusUpdating(record.id) ||
+                        record.isLocked ||
+                        record.hasOverlap
+                      "
                       (click)="$event.stopPropagation()"
                       (keydown)="$event.stopPropagation()"
                     >
-                      <option *ngFor="let status of statusOptions" [value]="status">{{ status }}</option>
+                      <option *ngFor="let status of statusOptions" [value]="status">
+                        {{ status }}
+                      </option>
                     </select>
+                    @if (record.hasOverlap) {
+                      <div class="overlap-warning">
+                        <span
+                          >Already settled:
+                          {{ settledRangesLabel(record) || 'an overlapping date range' }}</span
+                        >
+                        @if (record.nextAvailableFromDate) {
+                          <button
+                            type="button"
+                            class="button button--secondary next-date-button"
+                            (click)="setNextAvailableDate(record); $event.stopPropagation()"
+                          >
+                            Next Date
+                          </button>
+                        }
+                      </div>
+                    }
+                  </td>
+                  <td class="payout-cell" (click)="$event.stopPropagation()">
+                    @if (
+                      (record.canClaim || record.canTransferToPayroll) &&
+                      !record.isLocked &&
+                      !record.hasOverlap
+                    ) {
+                      <div class="payout-buttons">
+                        @if (record.canClaim) {
+                          <button
+                            type="button"
+                            class="button button--claim"
+                            [disabled]="isPayoutSubmitting()"
+                            (click)="submitPayout('claimed', [record])"
+                          >
+                            Claimed
+                          </button>
+                        }
+                        @if (record.canTransferToPayroll) {
+                          <button
+                            type="button"
+                            class="button button--secondary"
+                            [disabled]="isPayoutSubmitting()"
+                            (click)="submitPayout('payroll', [record])"
+                          >
+                            Transfer to Payroll
+                          </button>
+                        }
+                      </div>
+                    } @else if (record.payoutMode === 'claimed') {
+                      <span class="payout-badge payout-badge--claimed">Claimed (Excluded)</span>
+                      @if (record.payoutReference) {
+                        <small class="payout-reference">{{ record.payoutReference }}</small>
+                      }
+                    } @else if (record.payoutStatus === 'Payroll Posted') {
+                      <span class="payout-badge payout-badge--posted">Payroll Posted</span>
+                    } @else if (record.payoutMode === 'payroll') {
+                      <span class="payout-badge payout-badge--payroll">Transferred to Payroll</span>
+                    } @else {
+                      <span>{{ record.payoutStatus || '–' }}</span>
+                    }
                   </td>
                   <td class="drilldown-cell"><span aria-hidden="true">›</span></td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="8" class="empty-state">No commission records match these filters.</td>
+                  <td colspan="10" class="empty-state">
+                    No commission records match these filters.
+                  </td>
                 </tr>
               }
             }
@@ -207,12 +339,14 @@
           <tfoot>
             <tr>
               <th>Total</th>
+              <th></th>
               <th class="numeric-cell">{{ formatPkr(totals().sales) }}</th>
               <th class="numeric-cell">{{ formatPkr(totals().executive) }}</th>
               <th class="numeric-cell">{{ formatPkr(totals().production) }}</th>
               <th class="numeric-cell">{{ formatPkr(totals().assembly) }}</th>
               <th class="numeric-cell total-cell">{{ formatPkr(totals().total) }}</th>
               <td>{{ filteredEmployees().length }} employees</td>
+              <td></td>
               <td></td>
             </tr>
           </tfoot>
@@ -222,7 +356,11 @@
   </section>
 
   @if (selectedEmployee(); as employee) {
-    <section id="commission-document-drilldown" class="document-panel" aria-labelledby="drilldown-title">
+    <section
+      id="commission-document-drilldown"
+      class="document-panel"
+      aria-labelledby="drilldown-title"
+    >
       <div class="document-heading">
         <h2 id="drilldown-title">Document Drill-down: {{ employee.employee }}</h2>
         <span>SAP DocEntry + LineNum audit</span>
@@ -260,7 +398,9 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="6" class="empty-state">No SAP document details are available for this employee.</td>
+                  <td colspan="6" class="empty-state">
+                    No SAP document details are available for this employee.
+                  </td>
                 </tr>
               }
             }
@@ -272,7 +412,7 @@
 
   <section class="register-content payable-content" aria-labelledby="payable-title">
     <div class="register-section-heading">
-      <h2 id="payable-title">Payable Commissions for Payroll</h2>
+      <h2 id="payable-title">Payable Commissions for Payroll / Settlement History</h2>
       <div class="register-section-actions">
         <label class="register-date-field">
           <span>From Date</span>
@@ -301,9 +441,9 @@
             [ngModel]="payableStatusFilter()"
             (ngModelChange)="setPayableStatusFilter($event)"
           >
-            <option value="ALL">ALL</option>
-            <option value="Approve">Approve</option>
-            <option value="Rejected">Rejected</option>
+            <option value="payroll">Payroll Ready</option>
+            <option value="claimed">Claimed - Excluded</option>
+            <option value="all">All Settled</option>
           </select>
         </label>
         <span class="table-hint">Period {{ payablePeriod() }}</span>
@@ -317,31 +457,54 @@
               <th>Employee</th>
               <th>Employee Code</th>
               <th>Branch</th>
+              <th>Date Range</th>
+              <th>Mode</th>
               <th class="numeric-cell">Payable (PKR)</th>
+              <th>Reference</th>
               <th>Batch IDs</th>
             </tr>
           </thead>
           <tbody>
             @if (isLoadingPayables()) {
               <tr>
-                <td colspan="5" class="empty-state">Loading payroll payable commissions...</td>
+                <td colspan="8" class="empty-state">Loading payroll payable commissions...</td>
               </tr>
             } @else if (payableError()) {
               <tr>
-                <td colspan="5" class="empty-state">{{ payableError() }}</td>
+                <td colspan="8" class="empty-state">{{ payableError() }}</td>
               </tr>
             } @else {
-              @for (record of filteredPayableRecords(); track record.id) {
+              @for (record of filteredPayableRecords(); track $index) {
                 <tr>
                   <td class="employee-name">{{ record.employee }}</td>
                   <td>{{ record.employeeCode }}</td>
                   <td>{{ record.branch }}</td>
+                  <td>
+                    {{
+                      record.fromDate && record.toDate
+                        ? formatDate(record.fromDate) + ' – ' + formatDate(record.toDate)
+                        : '–'
+                    }}
+                  </td>
+                  <td>
+                    <span
+                      class="payout-badge"
+                      [ngClass]="
+                        record.payoutMode === 'claimed'
+                          ? 'payout-badge--claimed'
+                          : 'payout-badge--payroll'
+                      "
+                    >
+                      {{ record.payoutMode === 'claimed' ? 'Claimed' : 'Payroll' }}
+                    </span>
+                  </td>
                   <td class="numeric-cell total-cell">{{ formatPkr(record.totalCommission) }}</td>
+                  <td>{{ record.payoutReference || '–' }}</td>
                   <td>{{ record.batchIds.join(', ') || '–' }}</td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="5" class="empty-state">No payable commissions for this period.</td>
+                  <td colspan="8" class="empty-state">No settled commissions for this period.</td>
                 </tr>
               }
             }
