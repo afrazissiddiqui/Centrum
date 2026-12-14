@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ApplicationFormDetail, ApplicationFormRecord, EmployeeRosterListRecord } from '../../../services/application-form.service';
 import {
   applyRosterWorkstationWeekdayRange,
+  applyRosterShiftForDate,
+  branchRosterTemplateNote,
   branchRosterScheduleDays,
   filterUnassignedEmployees,
   findUnassignedEmployees,
@@ -352,6 +354,151 @@ describe('workstation weekday ranges', () => {
   });
 });
 
+describe('single-date roster updates', () => {
+  it('changes only the selected date, even when the shift has configured weekdays', () => {
+    expect(applyRosterShiftForDate(['M', 'M', 'OFF', 'M'], 3, 'N')).toEqual([
+      'M',
+      'M',
+      'N',
+      'M',
+    ]);
+  });
+
+  it('repeats a saved branch weekday template across months with per-date employee overrides', () => {
+    const note = branchRosterTemplateNote(
+      ['+', 'A', 'A', 'A', 'A', 'A', '+'],
+      Date.UTC(2026, 9, 1),
+      '2026-10',
+    );
+    const records = [
+      {
+        employee_id: 'EMP-1',
+        shift_date: '2026-10-05',
+        shift: 'A',
+        hub: 'Johar Town',
+        note,
+      },
+      {
+        employee_id: 'EMP-1',
+        shift_date: '2026-11-03',
+        shift: 'B',
+        hub: 'Johar Town',
+        note: 'Updated shift',
+      },
+    ] as EmployeeRosterListRecord[];
+
+    expect(rosterShiftsForEmployeeMonth(
+      records,
+      'EMP-1',
+      'November 2026',
+      'Johar Town',
+      new Date(2026, 10, 1),
+    )).toEqual([
+      '+', 'A', 'B', 'A', 'A', 'A', '+', '+', 'A', 'A', 'A', 'A', 'A', '+',
+      '+', 'A', 'A', 'A', 'A', 'A', '+', '+', 'A', 'A', 'A', 'A', 'A', '+',
+      '+', 'A',
+    ]);
+  });
+
+  it('does not project recurring shifts onto past months without dated roster rows', () => {
+    const note = branchRosterTemplateNote(
+      ['+', 'A', 'A', 'A', 'A', 'A', '+'],
+      Date.UTC(2026, 9, 1),
+      '2026-10',
+    );
+    const records = [{
+      employee_id: 'EMP-1',
+      shift_date: '2026-10-05',
+      shift: 'A',
+      hub: 'Johar Town',
+      note,
+    }] as EmployeeRosterListRecord[];
+
+    expect(rosterShiftsForEmployeeMonth(
+      records,
+      'EMP-1',
+      'September 2026',
+      'Johar Town',
+      new Date(2026, 10, 1),
+    )).toEqual(Array.from({ length: 30 }, () => '+'));
+  });
+
+  it('fills only blank past dates from the employee’s nearest earlier assigned shift', () => {
+    const records = [
+      {
+        employee_id: 'EMP-1',
+        shift_date: '2026-10-31',
+        shift: 'A',
+        hub: 'Johar Town',
+        note: null,
+      },
+      {
+        employee_id: 'EMP-1',
+        shift_date: '2026-11-02',
+        shift: 'B',
+        hub: 'Johar Town',
+        note: 'Updated shift',
+      },
+    ] as EmployeeRosterListRecord[];
+
+    const shifts = rosterShiftsForEmployeeMonth(
+      records,
+      'EMP-1',
+      'November 2026',
+      'Johar Town',
+      new Date(2026, 10, 5),
+    );
+
+    expect(shifts.slice(0, 5)).toEqual(['A', 'B', 'B', 'B', '+']);
+  });
+
+  it('keeps past dated shifts while applying a newer branch template to future dates', () => {
+    const oldTemplate = branchRosterTemplateNote(
+      ['+', 'A', 'A', 'A', 'A', 'A', '+'],
+      1,
+      '2026-10',
+    );
+    const updatedTemplate = branchRosterTemplateNote(
+      ['+', 'B', 'B', 'B', 'B', 'B', '+'],
+      2,
+      '2026-10',
+    );
+    const records = [
+      {
+        employee_id: 'EMP-1',
+        shift_date: '2026-10-05',
+        shift: 'A',
+        hub: 'Johar Town',
+        note: oldTemplate,
+      },
+      {
+        employee_id: 'EMP-1',
+        shift_date: '2026-10-12',
+        shift: 'A',
+        hub: 'Johar Town',
+        note: oldTemplate,
+      },
+      {
+        employee_id: 'EMP-2',
+        shift_date: '2026-10-09',
+        shift: 'B',
+        hub: 'Johar Town',
+        note: updatedTemplate,
+      },
+    ] as EmployeeRosterListRecord[];
+
+    const shifts = rosterShiftsForEmployeeMonth(
+      records,
+      'EMP-1',
+      'October 2026',
+      'Johar Town',
+      new Date(2026, 9, 10),
+    );
+    expect(shifts[4]).toBe('A');
+    expect(shifts[11]).toBe('B');
+  });
+});
+
 describe('rosterShiftOptions', () => {
   it('omits Holiday and keeps Scheduled Day Off available without workstations', () => {
     const options = rosterShiftOptions([]);
@@ -559,10 +706,11 @@ describe('rosterShiftsForEmployeeMonth', () => {
   ] as EmployeeRosterListRecord[];
 
   it('returns shifts only for the requested month and year', () => {
-    expect(rosterShiftsForEmployeeMonth(records, 'EMP-00000002', 'October 2026')[4]).toBe('1');
-    expect(rosterShiftsForEmployeeMonth(records, 'EMP-00000002', 'October 2026')[5]).toBe('+');
-    expect(rosterShiftsForEmployeeMonth(records, 'EMP-00000002', 'November 2026')[4]).toBe('2');
-    expect(rosterShiftsForEmployeeMonth(records, 'EMP-00000002', 'October 2027')[4]).toBe('3');
+    const today = new Date(2026, 9, 1);
+    expect(rosterShiftsForEmployeeMonth(records, 'EMP-00000002', 'October 2026', '', today)[4]).toBe('1');
+    expect(rosterShiftsForEmployeeMonth(records, 'EMP-00000002', 'October 2026', '', today)[5]).toBe('+');
+    expect(rosterShiftsForEmployeeMonth(records, 'EMP-00000002', 'November 2026', '', today)[4]).toBe('2');
+    expect(rosterShiftsForEmployeeMonth(records, 'EMP-00000002', 'October 2027', '', today)[4]).toBe('3');
   });
 
   it('uses the newest roster row when the API returns duplicate employee dates newest-first', () => {
@@ -594,8 +742,9 @@ describe('rosterShiftsForEmployeeMonth', () => {
       { employee_id: 'Emp-00000002', shift_date: '2026-10-07', shift: 'OFF' },
       { employee_id: 'Emp-00000002', shift_date: '2026-11-06', shift: 'OFF' },
     ] as EmployeeRosterListRecord[];
-    const octoberShifts = rosterShiftsForEmployeeMonth(monthRecords, 'EMP-00000002', 'October 2026');
-    const novemberShifts = rosterShiftsForEmployeeMonth(monthRecords, 'EMP-00000002', 'November 2026');
+    const today = new Date(2026, 9, 1);
+    const octoberShifts = rosterShiftsForEmployeeMonth(monthRecords, 'EMP-00000002', 'October 2026', '', today);
+    const novemberShifts = rosterShiftsForEmployeeMonth(monthRecords, 'EMP-00000002', 'November 2026', '', today);
 
     expect(rosterDaysOffCount(['OFF', 'M', 'OFF', 'HOL', '+'])).toBe(2);
     expect(rosterDaysOffCount(octoberShifts)).toBe(2);

@@ -227,7 +227,7 @@
           <tbody>
             @if (loading()) { <tr><td class="empty-state" [attr.colspan]="visibleDays().length + 5">Loading employees...</td></tr> }
             @else if (!filteredEmployees().length) { <tr><td class="empty-state" [attr.colspan]="visibleDays().length + 5">No employees found for this branch.</td></tr> }
-            @else { @for (employee of filteredEmployees(); track employee.EmployeeCode; let employeeIndex = $index) { <tr><td class="employee-cell"><button type="button" class="employee-cell__identity" [attr.aria-label]="'View unannounced leave for ' + employee.EmployeeName" (click)="openEmployeeSummary(employee)"><span class="avatar">{{ (employee.EmployeeName || 'EM').slice(0, 2).toUpperCase() }}</span><span class="employee-name"><strong>{{ employee.EmployeeName || 'Employee ' + (employeeIndex + 1) }}</strong><small>{{ employee.EmployeeCode || 'EMP-' + (employeeIndex + 1) }} · {{ employeeIndex % 2 ? '160h' : '168h' }}</small></span></button></td><td class="role-cell"><span>{{ employee.role }}</span></td><td class="paid-leaves-cell"><button type="button" class="paid-leaves-button" [disabled]="(employeePaidLeaveDays().get(employee.EmployeeCode) ?? 0) === 0" [attr.aria-label]="'Show ' + (employeePaidLeaveDays().get(employee.EmployeeCode) ?? 0) + ' paid leave date(s) for ' + employee.EmployeeName + ' in ' + monthLabel()" (click)="openPaidLeaveDates(employee)">{{ employeePaidLeaveDays().get(employee.EmployeeCode) ?? 0 }}</button></td><td class="days-off-cell" [attr.aria-label]="'Scheduled days off in ' + monthLabel()">{{ employeeDaysOff().get(employee.EmployeeCode) ?? 0 }}</td><td class="row-menu">⋮</td>@for (day of visibleDays(); track day.date; let dayIndex = $index) { @let shift = rosterDisplayShift(employee, dayIndex); @let absent = isRosterDayAbsent(employee, day.date, shift); <td [class.today-column]="day.isToday" [class.weekend-column]="day.isHoliday" (click)="selectCell(employee, dayIndex)"><button type="button" [class]="shiftClass(shift)" [class.roster-shift--absent]="absent" [style.background]="shiftBackground(shiftDescription(shift))" [style.color]="shiftForeground(shiftDescription(shift))" [class.roster-shift--selected]="selectedCell()?.employeeCode === employee.EmployeeCode && selectedCell()?.day === dayIndex" [attr.aria-label]="employee.EmployeeName + ', ' + monthDayLabel(day.date) + ': ' + shiftName(shift) + (absent ? ', Absent' : '')" [title]="shiftName(shift) + (absent ? ' — Absent' : '')" (click)="openShiftDialog(employee, dayIndex, $event); $event.stopPropagation()">{{ shiftInitial(shift) }}@if (absent) { <span class="roster-shift__absence-mark" aria-hidden="true">!</span> }</button></td> }</tr> } }
+            @else { @for (employee of filteredEmployees(); track employee.EmployeeCode; let employeeIndex = $index) { <tr><td class="employee-cell"><button type="button" class="employee-cell__identity" [attr.aria-label]="'View unannounced leave for ' + employee.EmployeeName" (click)="openEmployeeSummary(employee)"><span class="avatar">{{ (employee.EmployeeName || 'EM').slice(0, 2).toUpperCase() }}</span><span class="employee-name"><strong>{{ employee.EmployeeName || 'Employee ' + (employeeIndex + 1) }}</strong><small>{{ employee.EmployeeCode || 'EMP-' + (employeeIndex + 1) }} · {{ employeeIndex % 2 ? '160h' : '168h' }}</small></span></button></td><td class="role-cell"><span>{{ employee.role }}</span></td><td class="paid-leaves-cell"><button type="button" class="paid-leaves-button" [disabled]="(employeePaidLeaveDays().get(employee.EmployeeCode) ?? 0) === 0" [attr.aria-label]="'Show ' + (employeePaidLeaveDays().get(employee.EmployeeCode) ?? 0) + ' paid leave date(s) for ' + employee.EmployeeName + ' in ' + monthLabel()" (click)="openPaidLeaveDates(employee)">{{ employeePaidLeaveDays().get(employee.EmployeeCode) ?? 0 }}</button></td><td class="days-off-cell" [attr.aria-label]="'Scheduled days off in ' + monthLabel()">{{ employeeDaysOff().get(employee.EmployeeCode) ?? 0 }}</td><td class="row-menu">⋮</td>@for (day of visibleDays(); track day.date; let dayIndex = $index) { @let shift = rosterDisplayShift(employee, dayIndex); @let absent = isRosterDayAbsent(employee, day.date, shift); <td [class.today-column]="day.isToday" [class.weekend-column]="day.isHoliday" (click)="selectCell(employee, dayIndex)"><button type="button" [class]="shiftClass(shift)" [class.roster-shift--absent]="absent" [disabled]="isPastRosterDate(day.date)" [style.background]="shiftBackground(shiftDescription(shift))" [style.color]="shiftForeground(shiftDescription(shift))" [class.roster-shift--selected]="selectedCell()?.employeeCode === employee.EmployeeCode && selectedCell()?.day === dayIndex" [attr.aria-label]="employee.EmployeeName + ', ' + monthDayLabel(day.date) + ': ' + shiftName(shift) + (absent ? ', Absent' : '') + (isPastRosterDate(day.date) ? ', Past date is read-only' : '')" [title]="shiftName(shift) + (absent ? ' — Absent' : '') + (isPastRosterDate(day.date) ? ' — Past date is read-only' : '')" (click)="openShiftDialog(employee, dayIndex, $event); $event.stopPropagation()">{{ shiftInitial(shift) }}@if (absent) { <span class="roster-shift__absence-mark" aria-hidden="true">!</span> }</button></td> }</tr> } }
           </tbody>
         </table>
       </div>
@@ -373,7 +373,7 @@
         }
         }
       </div>
-      <footer class="shift-dialog__footer"><span>Workstation weekdays apply throughout the month</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeShiftDialog()">Cancel</button><button type="button" class="dialog-button dialog-button--apply" (click)="applyDialogShift()">Apply</button></div></footer>
+      <footer class="shift-dialog__footer"><span>Only the selected date will be updated</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeShiftDialog()">Cancel</button><button type="button" class="dialog-button dialog-button--apply" (click)="applyDialogShift()">Apply</button></div></footer>
     </section>
   }
 
@@ -614,7 +614,7 @@
         <button type="button" class="dialog-close" aria-label="Close calendar" (click)="closeUnassignedCalendar()">×</button>
       </header>
       <div class="unassigned-shift-picker" aria-label="Select shift to assign">
-        <span>Choose a shift, then click any date to apply its configured weekdays this month:</span>
+        <span>Choose a shift, then click an individual date. Past dates are read-only.</span>
         @if (workstationLoading()) {
           <p class="shift-options__status">Loading workstation shifts...</p>
         } @else {
@@ -629,12 +629,12 @@
       <div class="unassigned-calendar-grid">
         @for (day of fullMonthDays(); track day.date; let dayIndex = $index) {
           @let shift = shiftForFullMonth(employee, dayIndex);
-          <button type="button" class="unassigned-calendar-day" [class.today-column]="day.isToday" [class.unassigned-calendar-day--ready]="!!unassignedSelectedShift()" (click)="assignUnassignedDay(dayIndex)">
+          <button type="button" class="unassigned-calendar-day" [class.today-column]="day.isToday" [class.unassigned-calendar-day--ready]="!!unassignedSelectedShift()" [disabled]="isPastRosterDate(day.date)" [attr.aria-label]="monthDayLabel(day.date) + (isPastRosterDate(day.date) ? ', Past date is read-only' : '')" (click)="assignUnassignedDay(dayIndex)">
             <span>{{ day.weekday }}</span><strong>{{ day.date }}</strong><em [title]="isAssignedShift(shift) ? shiftName(shift) : 'Unassigned'" [style.background]="isAssignedShift(shift) ? shiftBackground(shiftDescription(shift)) : '#f1f1f1'" [style.color]="isAssignedShift(shift) ? shiftForeground(shiftDescription(shift)) : '#000'">{{ isAssignedShift(shift) ? shiftInitial(shift) : 'Unassigned' }}</em>
           </button>
         }
       </div>
-      <footer class="shift-dialog__footer"><span>Configured weekdays apply throughout the month</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeUnassignedCalendar()">Close</button><button type="button" class="dialog-button dialog-button--apply" [disabled]="saving()" (click)="submitUnassignedCalendar()">{{ saving() ? 'Saving...' : (editingRosterCalendar() ? 'Save Changes' : 'Submit Month') }}</button></div></footer>
+      <footer class="shift-dialog__footer"><span>Each change applies to one date; past dates are read-only</span><div><button type="button" class="dialog-button dialog-button--cancel" (click)="closeUnassignedCalendar()">Close</button><button type="button" class="dialog-button dialog-button--apply" [disabled]="saving()" (click)="submitUnassignedCalendar()">{{ saving() ? 'Saving...' : (editingRosterCalendar() ? 'Save Changes' : 'Submit Month') }}</button></div></footer>
     </section>
   }
 
@@ -702,7 +702,7 @@
         </div>
       }
       <footer class="shift-dialog__footer">
-        <span>{{ branchScheduleHasAssignedDays() ? 'Only selected days will be posted' : 'Select at least one shift' }}</span>
+        <span>{{ branchScheduleHasAssignedDays() ? 'The weekday pattern repeats in future months; past dates are unchanged' : 'Select a shift on a non-past date' }}</span>
         <div>
           <button type="button" class="dialog-button dialog-button--cancel" [disabled]="branchSchedulePosting()" (click)="closeBranchScheduleDialog()">Close</button>
           <button type="button" class="dialog-button dialog-button--apply" [disabled]="branchSchedulePosting() || saving() || workstationLoading() || !branchScheduleHasAssignedDays()" (click)="postBranchSchedule()">
