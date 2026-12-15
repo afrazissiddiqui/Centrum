@@ -614,6 +614,15 @@ describe('CommissionRegisterComponent', () => {
     expect(component.employeeTotal(record)).toBe(11);
     expect(component.employeeClaimedTotal(record)).toBe(22);
     expect(component.employeeTransferredTotal(record)).toBe(33);
+    const tableHead = fixture.nativeElement.querySelector('.register-table thead');
+    expect(tableHead?.textContent).toContain('Claimed');
+    expect(tableHead?.textContent).toContain('Remaining');
+    const rowCells = fixture.nativeElement.querySelectorAll(
+      '.register-table tbody tr:first-child td',
+    );
+    expect(rowCells[6].textContent?.trim()).toBe('1,000');
+    expect(rowCells[7].textContent?.trim()).toBe('22');
+    expect(rowCells[8].textContent?.trim()).toBe('11');
     expect(fixture.nativeElement.querySelector('.overlap-warning')).toBeNull();
     expect(fixture.nativeElement.querySelector('.settled-info')?.textContent).toContain(
       '01-11-2026–20-11-2026 (Claimed)',

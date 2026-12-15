@@ -61,6 +61,8 @@ interface CommissionTotals {
   production: number;
   assembly: number;
   total: number;
+  claimed: number;
+  remaining: number;
 }
 
 interface CommissionRegisterSummary {
@@ -197,16 +199,18 @@ export class CommissionRegisterComponent implements OnInit {
         executive: totals.executive + record.executive,
         production: totals.production + record.production,
         assembly: totals.assembly + record.assembly,
-        total: totals.total + this.employeeTotal(record),
+        total: totals.total + record.total,
+        claimed: totals.claimed + this.employeeClaimedTotal(record),
+        remaining: totals.remaining + this.employeeTotal(record),
       }),
-      { sales: 0, executive: 0, production: 0, assembly: 0, total: 0 },
+      { sales: 0, executive: 0, production: 0, assembly: 0, total: 0, claimed: 0, remaining: 0 },
     ),
   );
 
   readonly registerTotal = computed(
     () =>
       this.summary()?.registerTotal ??
-      this.employees().reduce((total, record) => total + this.employeeTotal(record), 0),
+      this.employees().reduce((total, record) => total + record.total, 0),
   );
   readonly approvedTotal = computed(
     () => this.summary()?.approvedTotal ?? this.totalForStatus('Approve'),
@@ -1208,6 +1212,8 @@ export class CommissionRegisterComponent implements OnInit {
       'Production',
       'Assembly',
       'Total (PKR)',
+      'Claimed',
+      'Remaining',
       'Status',
     ];
     const rows = this.filteredEmployees().map((record) => [
@@ -1216,6 +1222,8 @@ export class CommissionRegisterComponent implements OnInit {
       record.executive,
       record.production,
       record.assembly,
+      record.total,
+      this.employeeClaimedTotal(record),
       this.employeeTotal(record),
       record.status,
     ]);
