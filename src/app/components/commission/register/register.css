@@ -496,6 +496,25 @@
   color: #a33a3a;
 }
 
+.status-display {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 10px;
+  cursor: default;
+}
+
+.status-select--partially-settled {
+  border-color: #88a6d9;
+  background-color: #e7efff;
+  color: #2e4d7b;
+}
+
+.status-select--settled {
+  border-color: #79c6a3;
+  background-color: #dff5ea;
+  color: #14583e;
+}
+
 .overlap-warning {
   display: flex;
   align-items: center;

@@ -247,25 +247,39 @@
                   <td class="numeric-cell">{{ formatPkr(record.assembly) }}</td>
                   <td class="numeric-cell total-cell">{{ formatPkr(employeeTotal(record)) }}</td>
                   <td>
-                    <select
-                      class="status-select"
-                      [ngClass]="'status-select--' + record.status.toLowerCase()"
-                      [attr.aria-label]="'Status for ' + record.employee"
-                      [ngModel]="record.status"
-                      (ngModelChange)="setEmployeeStatus(record, $event)"
-                      [disabled]="
-                        isApprovingAll() ||
-                        isEmployeeStatusUpdating(record.id) ||
-                        record.isLocked ||
-                        record.hasOverlap
-                      "
-                      (click)="$event.stopPropagation()"
-                      (keydown)="$event.stopPropagation()"
-                    >
-                      <option *ngFor="let status of statusOptions" [value]="status">
-                        {{ status }}
-                      </option>
-                    </select>
+                    @if (displayStatus(record) !== record.status) {
+                      <span
+                        class="status-select status-display"
+                        [ngClass]="
+                          displayStatus(record) === 'Settled'
+                            ? 'status-select--settled'
+                            : 'status-select--partially-settled'
+                        "
+                        [attr.aria-label]="'Status for ' + record.employee"
+                      >
+                        {{ displayStatus(record) }}
+                      </span>
+                    } @else {
+                      <select
+                        class="status-select"
+                        [ngClass]="'status-select--' + record.status.toLowerCase()"
+                        [attr.aria-label]="'Status for ' + record.employee"
+                        [ngModel]="record.status"
+                        (ngModelChange)="setEmployeeStatus(record, $event)"
+                        [disabled]="
+                          isApprovingAll() ||
+                          isEmployeeStatusUpdating(record.id) ||
+                          record.isLocked ||
+                          record.hasOverlap
+                        "
+                        (click)="$event.stopPropagation()"
+                        (keydown)="$event.stopPropagation()"
+                      >
+                        <option *ngFor="let status of statusOptions" [value]="status">
+                          {{ status }}
+                        </option>
+                      </select>
+                    }
                     @if (record.hasOverlap) {
                       <div class="overlap-warning">
                         <span

@@ -676,9 +676,20 @@ export class CommissionRegisterComponent implements OnInit {
   }
 
   employeeTotal(record: CommissionEmployeeRecord): number {
+    return Math.max(0, record.total - this.settledAmountForRange(record));
+  }
+
+  displayStatus(record: CommissionEmployeeRecord): string {
+    if (this.settledAmountForRange(record) <= 0) {
+      return record.status;
+    }
+    return this.employeeTotal(record) > 0 ? 'Partially Settled' : 'Settled';
+  }
+
+  private settledAmountForRange(record: CommissionEmployeeRecord): number {
     const fromDate = this.registerFromDate();
     const toDate = this.registerToDate();
-    const settledTotal = record.settledRanges
+    return record.settledRanges
       .filter(
         (range) =>
           /^\d{4}-\d{2}-\d{2}$/.test(range.fromDate) &&
@@ -687,7 +698,6 @@ export class CommissionRegisterComponent implements OnInit {
           range.toDate <= toDate,
       )
       .reduce((total, range) => total + Math.max(0, range.totalAmount), 0);
-    return Math.max(0, record.total - settledTotal);
   }
 
   formatPkr(amount: number): string {

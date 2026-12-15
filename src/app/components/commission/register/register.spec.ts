@@ -81,7 +81,7 @@ describe('CommissionRegisterComponent', () => {
           production: 0,
           assembly: 0,
           total: 1200,
-          status: 'Approved',
+          status: 'Pending',
           approval_id: 50,
           payout_mode: 'claimed',
           payout_status: 'Claimed',
@@ -521,7 +521,7 @@ describe('CommissionRegisterComponent', () => {
           production: 0,
           assembly: 0,
           total: 1000,
-          status: 'Approved',
+          status: 'Pending',
           settled_ranges: [
             {
               id: 501,
@@ -545,10 +545,13 @@ describe('CommissionRegisterComponent', () => {
     httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
 
     const record = component.employees()[0];
+    expect(record.status).toBe('Pending');
     expect(component.employeeTotal(record)).toBe(100);
+    expect(component.displayStatus(record)).toBe('Partially Settled');
 
     component.registerToDate.set('2026-11-20');
     expect(component.employeeTotal(record)).toBe(600);
+    expect(component.displayStatus(record)).toBe('Partially Settled');
   });
 
   it('approves every visible employee and refreshes the register and payroll payables', () => {
