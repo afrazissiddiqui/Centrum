@@ -282,6 +282,10 @@
                           </button>
                         }
                       </div>
+                    } @else if (
+                      employeeClaimedTotal(record) > 0 || employeeTransferredTotal(record) > 0
+                    ) {
+                      <div class="settled-info">{{ settledRangesLabel(record) }}</div>
                     }
                   </td>
                   <td class="payout-cell" (click)="$event.stopPropagation()">

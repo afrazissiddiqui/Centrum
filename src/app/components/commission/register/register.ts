@@ -27,6 +27,10 @@ interface CommissionEmployeeRecord {
   production: number;
   assembly: number;
   total: number;
+  remainingAmount: number | null;
+  claimedAmountInRange: number | null;
+  payrollAmountInRange: number | null;
+  isFullySettled: boolean;
   status: string;
   approvalId: number | null;
   payoutMode: PayoutMode;
@@ -176,7 +180,7 @@ export class CommissionRegisterComponent implements OnInit {
     );
   });
   readonly approvableEmployees = computed(() =>
-    this.filteredEmployees().filter((record) => record.canApprove),
+    this.filteredEmployees().filter((record) => record.canApprove && record.status !== 'Approve'),
   );
   readonly filteredPayableRecords = computed(() => {
     const status = this.payableStatusFilter();
@@ -676,18 +680,33 @@ export class CommissionRegisterComponent implements OnInit {
   }
 
   employeeTotal(record: CommissionEmployeeRecord): number {
+    return record.remainingAmount ?? Math.max(0, record.total - this.settledAmountForRange(record));
+  }
+
+  employeeClaimedTotal(record: CommissionEmployeeRecord): number {
+    return record.claimedAmountInRange ?? this.settledAmountForRange(record, 'claimed');
+  }
+
+  employeeTransferredTotal(record: CommissionEmployeeRecord): number {
+    return record.payrollAmountInRange ?? this.settledAmountForRange(record, 'payroll');
+  }
+
+  private settledAmountForRange(
+    record: CommissionEmployeeRecord,
+    payoutMode?: 'claimed' | 'payroll',
+  ): number {
     const fromDate = this.registerFromDate();
     const toDate = this.registerToDate();
-    const settledTotal = record.settledRanges
+    return record.settledRanges
       .filter(
         (range) =>
           /^\d{4}-\d{2}-\d{2}$/.test(range.fromDate) &&
           /^\d{4}-\d{2}-\d{2}$/.test(range.toDate) &&
           range.fromDate >= fromDate &&
-          range.toDate <= toDate,
+          range.toDate <= toDate &&
+          (!payoutMode || range.payoutMode === payoutMode),
       )
       .reduce((total, range) => total + Math.max(0, range.totalAmount), 0);
-    return Math.max(0, record.total - settledTotal);
   }
 
   formatPkr(amount: number): string {
@@ -1014,6 +1033,10 @@ export class CommissionRegisterComponent implements OnInit {
       production,
       assembly,
       total,
+      remainingAmount: this.valueAsNumberOrNull(item['remaining_amount']),
+      claimedAmountInRange: this.valueAsNumberOrNull(item['claimed_amount_in_range']),
+      payrollAmountInRange: this.valueAsNumberOrNull(item['payroll_amount_in_range']),
+      isFullySettled: this.valueAsBoolean(item['is_fully_settled']),
       status,
       approvalId: this.valueAsNumberOrNull(item['approval_id']),
       payoutMode: this.normalizePayoutMode(item['payout_mode']),

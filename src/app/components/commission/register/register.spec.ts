@@ -546,9 +546,80 @@ describe('CommissionRegisterComponent', () => {
 
     const record = component.employees()[0];
     expect(component.employeeTotal(record)).toBe(100);
+    expect(component.employeeClaimedTotal(record)).toBe(400);
+    expect(component.employeeTransferredTotal(record)).toBe(500);
 
     component.registerToDate.set('2026-11-20');
     expect(component.employeeTotal(record)).toBe(600);
+    expect(component.employeeClaimedTotal(record)).toBe(400);
+    expect(component.employeeTransferredTotal(record)).toBe(0);
+  });
+
+  it('prefers API-calculated range amounts and maps the fully settled flag', () => {
+    const fixture = TestBed.createComponent(CommissionRegisterComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+
+    httpMock.expectOne(registerListUrl()).flush({
+      status: true,
+      data: [
+        {
+          employee_id: 9,
+          employee_code: 'EMP-0009',
+          employee_name: 'Employee Nine',
+          branch: 'Johar Town',
+          sales: 1000,
+          executive: 0,
+          production: 0,
+          assembly: 0,
+          total: 1000,
+          status: 'Approve',
+          remaining_amount: 11,
+          claimed_amount_in_range: 22,
+          payroll_amount_in_range: 33,
+          is_fully_settled: true,
+          is_locked: false,
+          has_overlap: false,
+          can_claim: true,
+          can_transfer_to_payroll: true,
+          settled_ranges: [
+            {
+              id: 501,
+              from_date: '2026-11-01',
+              to_date: '2026-11-20',
+              payout_mode: 'claimed',
+              total_amount: 400,
+            },
+            {
+              id: 502,
+              from_date: '2026-11-21',
+              to_date: '2026-11-30',
+              payout_mode: 'payroll',
+              total_amount: 500,
+            },
+          ],
+        },
+      ],
+    });
+    httpMock.expectOne(detailUrl(9)).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
+
+    fixture.detectChanges();
+    const record = component.employees()[0];
+    expect(record.remainingAmount).toBe(11);
+    expect(record.claimedAmountInRange).toBe(22);
+    expect(record.payrollAmountInRange).toBe(33);
+    expect(record.isFullySettled).toBe(true);
+    expect(component.employeeTotal(record)).toBe(11);
+    expect(component.employeeClaimedTotal(record)).toBe(22);
+    expect(component.employeeTransferredTotal(record)).toBe(33);
+    expect(fixture.nativeElement.querySelector('.overlap-warning')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.settled-info')?.textContent).toContain(
+      '01-11-2026–20-11-2026 (Claimed)',
+    );
+    expect(fixture.nativeElement.querySelector('.status-select')?.disabled).toBe(false);
+    expect(fixture.nativeElement.querySelectorAll('.payout-buttons button').length).toBe(2);
   });
 
   it('approves every visible employee and refreshes the register and payroll payables', () => {
@@ -583,6 +654,7 @@ describe('CommissionRegisterComponent', () => {
           assembly: 0,
           total: 600,
           status: 'Approve',
+          can_approve: true,
         },
       ],
     });

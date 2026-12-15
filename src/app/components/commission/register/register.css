@@ -506,6 +506,13 @@
   white-space: normal;
 }
 
+.settled-info {
+  margin-top: 6px;
+  color: #637187;
+  font-size: 11px;
+  white-space: normal;
+}
+
 .next-date-button {
   min-height: 26px;
   flex: 0 0 auto;
