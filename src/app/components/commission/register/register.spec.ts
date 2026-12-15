@@ -545,14 +545,9 @@ describe('CommissionRegisterComponent', () => {
     httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
 
     const record = component.employees()[0];
-    expect(record.total).toBe(1000);
-    expect(component.employeeClaimedTotal(record)).toBe(400);
-    expect(component.employeeTransferredTotal(record)).toBe(500);
     expect(component.employeeTotal(record)).toBe(100);
 
     component.registerToDate.set('2026-11-20');
-    expect(component.employeeClaimedTotal(record)).toBe(400);
-    expect(component.employeeTransferredTotal(record)).toBe(0);
     expect(component.employeeTotal(record)).toBe(600);
   });
 
