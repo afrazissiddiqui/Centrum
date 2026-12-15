@@ -200,6 +200,9 @@
               <th class="numeric-cell">Production</th>
               <th class="numeric-cell">Assembly</th>
               <th class="numeric-cell">Total (PKR)</th>
+              <th class="numeric-cell">Claimed</th>
+              <th class="numeric-cell">Transferred</th>
+              <th class="numeric-cell">Remaining</th>
               <th>Status</th>
               <th>Payout Action</th>
               <th class="drilldown-heading">Drill-down</th>
@@ -208,11 +211,11 @@
           <tbody>
             @if (isLoading()) {
               <tr>
-                <td colspan="10" class="empty-state">Loading commission register...</td>
+                <td colspan="13" class="empty-state">Loading commission register...</td>
               </tr>
             } @else if (loadError()) {
               <tr>
-                <td colspan="10" class="empty-state">The commission register is unavailable.</td>
+                <td colspan="13" class="empty-state">The commission register is unavailable.</td>
               </tr>
             } @else {
               @for (record of filteredEmployees(); track record.id) {
@@ -245,41 +248,30 @@
                   </td>
                   <td class="numeric-cell">{{ formatPkr(record.production) }}</td>
                   <td class="numeric-cell">{{ formatPkr(record.assembly) }}</td>
+                  <td class="numeric-cell total-cell">{{ formatPkr(record.total) }}</td>
+                  <td class="numeric-cell">{{ formatPkr(employeeClaimedTotal(record)) }}</td>
+                  <td class="numeric-cell">{{ formatPkr(employeeTransferredTotal(record)) }}</td>
                   <td class="numeric-cell total-cell">{{ formatPkr(employeeTotal(record)) }}</td>
                   <td>
-                    @if (displayStatus(record) !== record.status) {
-                      <span
-                        class="status-select status-display"
-                        [ngClass]="
-                          displayStatus(record) === 'Settled'
-                            ? 'status-select--settled'
-                            : 'status-select--partially-settled'
-                        "
-                        [attr.aria-label]="'Status for ' + record.employee"
-                      >
-                        {{ displayStatus(record) }}
-                      </span>
-                    } @else {
-                      <select
-                        class="status-select"
-                        [ngClass]="'status-select--' + record.status.toLowerCase()"
-                        [attr.aria-label]="'Status for ' + record.employee"
-                        [ngModel]="record.status"
-                        (ngModelChange)="setEmployeeStatus(record, $event)"
-                        [disabled]="
-                          isApprovingAll() ||
-                          isEmployeeStatusUpdating(record.id) ||
-                          record.isLocked ||
-                          record.hasOverlap
-                        "
-                        (click)="$event.stopPropagation()"
-                        (keydown)="$event.stopPropagation()"
-                      >
-                        <option *ngFor="let status of statusOptions" [value]="status">
-                          {{ status }}
-                        </option>
-                      </select>
-                    }
+                    <select
+                      class="status-select"
+                      [ngClass]="'status-select--' + record.status.toLowerCase()"
+                      [attr.aria-label]="'Status for ' + record.employee"
+                      [ngModel]="record.status"
+                      (ngModelChange)="setEmployeeStatus(record, $event)"
+                      [disabled]="
+                        isApprovingAll() ||
+                        isEmployeeStatusUpdating(record.id) ||
+                        record.isLocked ||
+                        record.hasOverlap
+                      "
+                      (click)="$event.stopPropagation()"
+                      (keydown)="$event.stopPropagation()"
+                    >
+                      <option *ngFor="let status of statusOptions" [value]="status">
+                        {{ status }}
+                      </option>
+                    </select>
                     @if (record.hasOverlap) {
                       <div class="overlap-warning">
                         <span
@@ -343,7 +335,7 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="10" class="empty-state">
+                  <td colspan="13" class="empty-state">
                     No commission records match these filters.
                   </td>
                 </tr>
@@ -359,6 +351,9 @@
               <th class="numeric-cell">{{ formatPkr(totals().production) }}</th>
               <th class="numeric-cell">{{ formatPkr(totals().assembly) }}</th>
               <th class="numeric-cell total-cell">{{ formatPkr(totals().total) }}</th>
+              <th class="numeric-cell">{{ formatPkr(totals().claimed) }}</th>
+              <th class="numeric-cell">{{ formatPkr(totals().transferred) }}</th>
+              <th class="numeric-cell total-cell">{{ formatPkr(totals().remaining) }}</th>
               <td>{{ filteredEmployees().length }} employees</td>
               <td></td>
               <td></td>

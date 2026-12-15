@@ -57,6 +57,9 @@ interface CommissionTotals {
   production: number;
   assembly: number;
   total: number;
+  claimed: number;
+  transferred: number;
+  remaining: number;
 }
 
 interface CommissionRegisterSummary {
@@ -193,16 +196,28 @@ export class CommissionRegisterComponent implements OnInit {
         executive: totals.executive + record.executive,
         production: totals.production + record.production,
         assembly: totals.assembly + record.assembly,
-        total: totals.total + this.employeeTotal(record),
+        total: totals.total + record.total,
+        claimed: totals.claimed + this.employeeClaimedTotal(record),
+        transferred: totals.transferred + this.employeeTransferredTotal(record),
+        remaining: totals.remaining + this.employeeTotal(record),
       }),
-      { sales: 0, executive: 0, production: 0, assembly: 0, total: 0 },
+      {
+        sales: 0,
+        executive: 0,
+        production: 0,
+        assembly: 0,
+        total: 0,
+        claimed: 0,
+        transferred: 0,
+        remaining: 0,
+      },
     ),
   );
 
   readonly registerTotal = computed(
     () =>
       this.summary()?.registerTotal ??
-      this.employees().reduce((total, record) => total + this.employeeTotal(record), 0),
+      this.employees().reduce((total, record) => total + record.total, 0),
   );
   readonly approvedTotal = computed(
     () => this.summary()?.approvedTotal ?? this.totalForStatus('Approve'),
@@ -676,17 +691,26 @@ export class CommissionRegisterComponent implements OnInit {
   }
 
   employeeTotal(record: CommissionEmployeeRecord): number {
-    return Math.max(0, record.total - this.settledAmountForRange(record));
+    return Math.max(
+      0,
+      record.total -
+        this.settledAmountForRange(record, 'claimed') -
+        this.settledAmountForRange(record, 'payroll'),
+    );
   }
 
-  displayStatus(record: CommissionEmployeeRecord): string {
-    if (this.settledAmountForRange(record) <= 0) {
-      return record.status;
-    }
-    return this.employeeTotal(record) > 0 ? 'Partially Settled' : 'Settled';
+  employeeClaimedTotal(record: CommissionEmployeeRecord): number {
+    return this.settledAmountForRange(record, 'claimed');
   }
 
-  private settledAmountForRange(record: CommissionEmployeeRecord): number {
+  employeeTransferredTotal(record: CommissionEmployeeRecord): number {
+    return this.settledAmountForRange(record, 'payroll');
+  }
+
+  private settledAmountForRange(
+    record: CommissionEmployeeRecord,
+    payoutMode: 'claimed' | 'payroll',
+  ): number {
     const fromDate = this.registerFromDate();
     const toDate = this.registerToDate();
     return record.settledRanges
@@ -695,7 +719,8 @@ export class CommissionRegisterComponent implements OnInit {
           /^\d{4}-\d{2}-\d{2}$/.test(range.fromDate) &&
           /^\d{4}-\d{2}-\d{2}$/.test(range.toDate) &&
           range.fromDate >= fromDate &&
-          range.toDate <= toDate,
+          range.toDate <= toDate &&
+          range.payoutMode === payoutMode,
       )
       .reduce((total, range) => total + Math.max(0, range.totalAmount), 0);
   }
@@ -1195,6 +1220,9 @@ export class CommissionRegisterComponent implements OnInit {
       'Production',
       'Assembly',
       'Total (PKR)',
+      'Claimed',
+      'Transferred',
+      'Remaining',
       'Status',
     ];
     const rows = this.filteredEmployees().map((record) => [
@@ -1203,6 +1231,9 @@ export class CommissionRegisterComponent implements OnInit {
       record.executive,
       record.production,
       record.assembly,
+      record.total,
+      this.employeeClaimedTotal(record),
+      this.employeeTransferredTotal(record),
       this.employeeTotal(record),
       record.status,
     ]);
