@@ -185,6 +185,7 @@ describe('CommissionRegisterComponent', () => {
     expect(component.employees()[0].payoutReference).toBe('VCH-50');
     expect(component.employees()[0].isLocked).toBe(true);
     expect(component.employees()[0].hasOverlap).toBe(true);
+    expect(component.employeeTotal(component.employees()[0])).toBe(800);
     expect(component.employees()[0].canApprove).toBe(false);
     expect(component.employees()[0].nextAvailableFromDate).toBe('2026-12-01');
     expect(component.employees()[0].settledRanges[0]).toEqual({
@@ -499,6 +500,55 @@ describe('CommissionRegisterComponent', () => {
     expect(component.employees()[0].status).toBe('Pending');
     expect(component.statusError()).toBe("Unable to update Employee Nine's commission status.");
     expect(component.isEmployeeStatusUpdating('9')).toBe(false);
+  });
+
+  it('deducts settled amounts contained in the selected register date range', () => {
+    const fixture = TestBed.createComponent(CommissionRegisterComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+
+    httpMock.expectOne(registerListUrl()).flush({
+      status: true,
+      data: [
+        {
+          employee_id: 9,
+          employee_code: 'EMP-0009',
+          employee_name: 'Employee Nine',
+          branch: 'Johar Town',
+          sales: 1000,
+          executive: 0,
+          production: 0,
+          assembly: 0,
+          total: 1000,
+          status: 'Approved',
+          settled_ranges: [
+            {
+              id: 501,
+              from_date: '2026-11-01',
+              to_date: '2026-11-20',
+              payout_mode: 'claimed',
+              total_amount: 400,
+            },
+            {
+              id: 502,
+              from_date: '2026-11-21',
+              to_date: '2026-11-30',
+              payout_mode: 'payroll',
+              total_amount: 500,
+            },
+          ],
+        },
+      ],
+    });
+    httpMock.expectOne(detailUrl(9)).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({ status: true, data: [] });
+
+    const record = component.employees()[0];
+    expect(component.employeeTotal(record)).toBe(100);
+
+    component.registerToDate.set('2026-11-20');
+    expect(component.employeeTotal(record)).toBe(600);
   });
 
   it('approves every visible employee and refreshes the register and payroll payables', () => {

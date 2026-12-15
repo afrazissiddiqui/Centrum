@@ -676,7 +676,18 @@ export class CommissionRegisterComponent implements OnInit {
   }
 
   employeeTotal(record: CommissionEmployeeRecord): number {
-    return record.total;
+    const fromDate = this.registerFromDate();
+    const toDate = this.registerToDate();
+    const settledTotal = record.settledRanges
+      .filter(
+        (range) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(range.fromDate) &&
+          /^\d{4}-\d{2}-\d{2}$/.test(range.toDate) &&
+          range.fromDate >= fromDate &&
+          range.toDate <= toDate,
+      )
+      .reduce((total, range) => total + Math.max(0, range.totalAmount), 0);
+    return Math.max(0, record.total - settledTotal);
   }
 
   formatPkr(amount: number): string {

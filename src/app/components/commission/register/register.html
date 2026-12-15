@@ -269,7 +269,7 @@
                     @if (record.hasOverlap) {
                       <div class="overlap-warning">
                         <span
-                          >Already settled:
+                          >Already settled (amount deducted from total):
                           {{ settledRangesLabel(record) || 'an overlapping date range' }}</span
                         >
                         @if (record.nextAvailableFromDate) {
