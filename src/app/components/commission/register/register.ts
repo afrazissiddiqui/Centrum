@@ -7,6 +7,8 @@ import Swal from 'sweetalert2';
 import { apiUrl, publicApiUrl } from '../../../config/api.config';
 
 type PayoutMode = 'claimed' | 'payroll' | null;
+type PayableSortBy = 'employee' | 'employeeCode';
+type SortDirection = 'asc' | 'desc';
 
 interface SettledCommissionRange {
   id: string;
@@ -138,6 +140,8 @@ export class CommissionRegisterComponent implements OnInit {
   readonly summary = signal<CommissionRegisterSummary | null>(null);
   readonly payableRecords = signal<PayrollPayableRecord[]>([]);
   readonly payableStatusFilter = signal('payroll');
+  readonly payableSortBy = signal<PayableSortBy>('employee');
+  readonly payableSortDirection = signal<SortDirection>('asc');
   readonly selectedPayoutIds = signal<string[]>([]);
   readonly isPayoutSubmitting = signal(false);
   readonly branches = signal<string[]>([]);
@@ -186,10 +190,19 @@ export class CommissionRegisterComponent implements OnInit {
   );
   readonly filteredPayableRecords = computed(() => {
     const status = this.payableStatusFilter();
-    if (status === 'all') {
-      return this.payableRecords();
-    }
-    return this.payableRecords().filter((record) => record.payoutMode === status);
+    const records =
+      status === 'all'
+        ? this.payableRecords()
+        : this.payableRecords().filter((record) => record.payoutMode === status);
+    const sortBy = this.payableSortBy();
+    const direction = this.payableSortDirection() === 'asc' ? 1 : -1;
+    return [...records].sort((a, b) => {
+      const comparison = a[sortBy].localeCompare(b[sortBy], undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      return comparison * direction || a.id.localeCompare(b.id, undefined, { numeric: true });
+    });
   });
 
   readonly totals = computed(() =>
@@ -270,6 +283,15 @@ export class CommissionRegisterComponent implements OnInit {
       this.payableStatusFilter.set(value);
       this.loadPayableCommissions();
     }
+  }
+
+  togglePayableSort(sortBy: PayableSortBy): void {
+    if (this.payableSortBy() === sortBy) {
+      this.payableSortDirection.update((direction) => (direction === 'asc' ? 'desc' : 'asc'));
+      return;
+    }
+    this.payableSortBy.set(sortBy);
+    this.payableSortDirection.set('asc');
   }
 
   setEmployeeStatus(record: CommissionEmployeeRecord, status: string): void {

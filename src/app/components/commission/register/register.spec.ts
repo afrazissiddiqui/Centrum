@@ -434,6 +434,76 @@ describe('CommissionRegisterComponent', () => {
     expect(component.payableToDate()).toBe('2026-10-25');
   });
 
+  it('sorts payable commissions by clicking employee or employee code headers', () => {
+    const fixture = TestBed.createComponent(CommissionRegisterComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+
+    httpMock.expectOne(registerListUrl()).flush({ status: true, data: [] });
+    httpMock.expectOne(payableListUrl()).flush({
+      status: true,
+      data: [
+        {
+          employee_id: 10,
+          employee_code: 'EMP-10',
+          employee_name: 'Zoe',
+          total_commission: 100,
+          payout_mode: 'payroll',
+        },
+        {
+          employee_id: 2,
+          employee_code: 'EMP-2',
+          employee_name: 'alice',
+          total_commission: 100,
+          payout_mode: 'payroll',
+        },
+        {
+          employee_id: 1,
+          employee_code: 'EMP-1',
+          employee_name: 'Bob',
+          total_commission: 100,
+          payout_mode: 'payroll',
+        },
+      ],
+    });
+
+    expect(component.filteredPayableRecords().map((record) => record.employee)).toEqual([
+      'alice',
+      'Bob',
+      'Zoe',
+    ]);
+
+    fixture.nativeElement
+      .querySelector('[aria-label="Sort by Employee descending"]')
+      .click();
+    fixture.detectChanges();
+    expect(component.filteredPayableRecords().map((record) => record.employee)).toEqual([
+      'Zoe',
+      'Bob',
+      'alice',
+    ]);
+
+    fixture.nativeElement
+      .querySelector('[aria-label="Sort by Employee Code ascending"]')
+      .click();
+    fixture.detectChanges();
+    expect(component.filteredPayableRecords().map((record) => record.employeeCode)).toEqual([
+      'EMP-1',
+      'EMP-2',
+      'EMP-10',
+    ]);
+    fixture.nativeElement
+      .querySelector('[aria-label="Sort by Employee Code descending"]')
+      .click();
+    fixture.detectChanges();
+    expect(component.filteredPayableRecords().map((record) => record.employeeCode)).toEqual([
+      'EMP-10',
+      'EMP-2',
+      'EMP-1',
+    ]);
+  });
+
   it('reports list and payable API failures', () => {
     const fixture = TestBed.createComponent(CommissionRegisterComponent);
     const component = fixture.componentInstance;

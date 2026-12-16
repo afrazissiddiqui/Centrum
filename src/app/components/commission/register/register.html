@@ -464,8 +464,60 @@
         <table class="register-table">
           <thead>
             <tr>
-              <th>Employee</th>
-              <th>Employee Code</th>
+              <th
+                scope="col"
+                [attr.aria-sort]="
+                  payableSortBy() === 'employee'
+                    ? payableSortDirection() === 'asc'
+                      ? 'ascending'
+                      : 'descending'
+                    : 'none'
+                "
+              >
+                <button
+                  type="button"
+                  class="table-sort-button"
+                  (click)="togglePayableSort('employee')"
+                  [attr.aria-label]="
+                    'Sort by Employee ' +
+                    (payableSortBy() === 'employee' && payableSortDirection() === 'asc'
+                      ? 'descending'
+                      : 'ascending')
+                  "
+                >
+                  Employee
+                  @if (payableSortBy() === 'employee') {
+                    <span aria-hidden="true">{{ payableSortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                  }
+                </button>
+              </th>
+              <th
+                scope="col"
+                [attr.aria-sort]="
+                  payableSortBy() === 'employeeCode'
+                    ? payableSortDirection() === 'asc'
+                      ? 'ascending'
+                      : 'descending'
+                    : 'none'
+                "
+              >
+                <button
+                  type="button"
+                  class="table-sort-button"
+                  (click)="togglePayableSort('employeeCode')"
+                  [attr.aria-label]="
+                    'Sort by Employee Code ' +
+                    (payableSortBy() === 'employeeCode' && payableSortDirection() === 'asc'
+                      ? 'descending'
+                      : 'ascending')
+                  "
+                >
+                  Employee Code
+                  @if (payableSortBy() === 'employeeCode') {
+                    <span aria-hidden="true">{{ payableSortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                  }
+                </button>
+              </th>
               <th>Branch</th>
               <th>Date Range</th>
               <th>Mode</th>

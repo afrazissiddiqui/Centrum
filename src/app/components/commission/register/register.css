@@ -130,6 +130,7 @@
 
 .button:focus-visible,
 .register-table tr:focus-visible,
+.table-sort-button:focus-visible,
 .search-field input:focus-visible,
 .status-filter select:focus-visible,
 .toolbar-select select:focus-visible,
@@ -393,6 +394,24 @@
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.table-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.table-sort-button:hover {
+  color: #0b3156;
 }
 
 .register-table td,
