@@ -14,6 +14,8 @@ interface CommissionScheme {
   type: string;
   rate: number;
   rateMode: SchemeRateMode;
+  wholesaleRate: number | null;
+  retailRate: number | null;
   branch: string;
   effectiveFrom: string;
   effectiveTo: string;
@@ -29,6 +31,8 @@ interface SchemeDraft {
   type: string;
   rate: number | null;
   rateMode: SchemeRateMode;
+  wholesaleRate: number | null;
+  retailRate: number | null;
   branch: string;
   effectiveFrom: string;
   effectiveTo: string;
@@ -48,6 +52,8 @@ const EMPTY_DRAFT: SchemeDraft = {
   type: 'Employee Sales',
   rate: null,
   rateMode: 'Percentage',
+  wholesaleRate: null,
+  retailRate: null,
   branch: 'All Branches',
   effectiveFrom: '',
   effectiveTo: '',
@@ -261,6 +267,8 @@ export class SchemaSetupComponent implements OnInit {
       basis: this.draft.basis,
       rate: this.draft.rate,
       rate_mode: this.draft.rateMode,
+      wholesale_rate: this.draft.wholesaleRate,
+      retail_rate: this.draft.retailRate,
       branch: this.draft.branch,
       employee_team: this.draft.employeeTeam,
       min_target: this.draft.minTarget ?? 0,
@@ -290,6 +298,8 @@ export class SchemaSetupComponent implements OnInit {
           type: payload.type,
           rate: payload.rate,
           rateMode: payload.rate_mode,
+          wholesaleRate: payload.wholesale_rate,
+          retailRate: payload.retail_rate,
           branch: payload.branch,
           effectiveFrom: payload.effective_from,
           effectiveTo: payload.effective_to ?? '',
@@ -408,6 +418,8 @@ export class SchemaSetupComponent implements OnInit {
       type: scheme.type,
       rate: scheme.rate,
       rateMode: scheme.rateMode,
+      wholesaleRate: scheme.wholesaleRate,
+      retailRate: scheme.retailRate,
       branch: scheme.branch,
       effectiveFrom: scheme.effectiveFrom,
       effectiveTo: scheme.effectiveTo,
@@ -434,6 +446,8 @@ export class SchemaSetupComponent implements OnInit {
       type: this.valueAsString(item['type']),
       rate: this.valueAsNumber(item['rate']),
       rateMode: item['rate_mode'] === 'Fixed amount' ? 'Fixed amount' : 'Percentage',
+      wholesaleRate: this.valueAsNullableNumber(item['wholesale_rate']),
+      retailRate: this.valueAsNullableNumber(item['retail_rate']),
       branch: this.valueAsString(item['branch']),
       effectiveFrom: this.valueAsString(item['effective_from']),
       effectiveTo: this.valueAsString(item['effective_to']),
@@ -452,6 +466,14 @@ export class SchemaSetupComponent implements OnInit {
   private valueAsNumber(value: unknown): number {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  private valueAsNullableNumber(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
   }
 
   private isRecord(value: unknown): value is Record<string, unknown> {

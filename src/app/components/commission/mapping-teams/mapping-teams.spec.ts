@@ -27,7 +27,14 @@ const flushCommissionSchemes = (httpMock: HttpTestingController) => {
   httpMock.expectOne(publicApiUrl('commission-scheme-list')).flush({
     status: true,
     data: [
-      { id: 101, code: 'SCH-SLS-DHA-01', rate: 3, rate_mode: 'Percentage' },
+      {
+        id: 101,
+        code: 'SCH-SLS-DHA-01',
+        rate: 3,
+        rate_mode: 'Percentage',
+        wholesale_rate: 2.5,
+        retail_rate: 4,
+      },
       { id: 102, code: 'SCH-EXEC-01', rate: 15, rate_mode: 'Percentage' },
     ],
   });
@@ -67,6 +74,8 @@ describe('MappingTeamsComponent', () => {
           employee_id: 1004,
           assignment_value: 'Ali Raza',
           total_sales: 125000,
+          wholesale_sales: 50000,
+          retail_sales: 25000,
           branch: 'DHA',
           context_label: null,
           effective_from: '2026-11-01',
@@ -116,6 +125,10 @@ describe('MappingTeamsComponent', () => {
         schemeCode: null,
         totalSales: 125000,
         affectedSales: null,
+        wholesaleSales: 50000,
+        wholesaleCommission: null,
+        retailSales: 25000,
+        retailCommission: null,
         assignmentOptions: [
           { id: '1004', code: 'EMP-1004', label: 'EMP-1004 · Ali Raza', branch: 'DHA' },
           { id: '1011', code: 'EMP-1011', label: 'EMP-1011 · Ahmed Khan', branch: 'DHA' },
@@ -134,6 +147,44 @@ describe('MappingTeamsComponent', () => {
         meta: null,
       },
     ]);
+    expect(component.tabs.find((tab) => tab.id === 'sap')?.columns).toEqual([
+      'SAP SlpCode',
+      'SAP Sales Employee',
+      'Payroll Employee',
+      'Total Sales',
+      'Affected Sales',
+      'Wholesale Sales',
+      'Wholesale Comission',
+      'Retail Sales',
+      'Retail Comission',
+      'Branch',
+      'From Date',
+      'To Date',
+      'Status',
+      'Actions',
+    ]);
+    component.commissionSchemeCodes.set({
+      sap: 'SCH-SLS-DHA-01',
+      executive: '',
+      production: '',
+      assembly: '',
+    });
+    expect(
+      component.formatSchemeSalesCommission(
+        50000,
+        null,
+        'SCH-SLS-DHA-01',
+        component.selectedCommissionScheme()?.wholesaleRate,
+      ),
+    ).toBe('PKR 1,250.00');
+    expect(
+      component.formatSchemeSalesCommission(
+        25000,
+        null,
+        'SCH-SLS-DHA-01',
+        component.selectedCommissionScheme()?.retailRate,
+      ),
+    ).toBe('PKR 1,000.00');
     expect(component.rowsByTab().executive[0].totalSales).toBe(8924315);
     expect(component.rowsByTab().executive[0].assignmentOptions).toEqual(component.payrollEmployees());
     component.updateExecutivePool(component.rowsByTab().executive[0].id, 'EMP-1011 · Ahmed Khan');

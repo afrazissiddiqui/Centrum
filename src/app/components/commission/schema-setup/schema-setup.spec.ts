@@ -13,6 +13,8 @@ function createScheme() {
     type: 'Employee Sales',
     rate: 2,
     rateMode: 'Percentage' as const,
+    wholesaleRate: 1.25,
+    retailRate: 2.5,
     branch: 'All Branches',
     effectiveFrom: '2026-07-01',
     effectiveTo: '',
@@ -55,6 +57,8 @@ describe('SchemaSetupComponent', () => {
           basis: '% of Eligible Amount',
           rate: 3,
           rate_mode: 'Percentage',
+          wholesale_rate: 1.5,
+          retail_rate: 3,
           branch: 'DHA',
           employee_team: 'Sales Team A',
           min_target: 150000,
@@ -73,6 +77,8 @@ describe('SchemaSetupComponent', () => {
         type: 'Employee Sales',
         rate: 3,
         rateMode: 'Percentage',
+        wholesaleRate: 1.5,
+        retailRate: 3,
         branch: 'DHA',
         effectiveFrom: '2026-11-01',
         effectiveTo: '2027-12-31',
@@ -115,11 +121,35 @@ describe('SchemaSetupComponent', () => {
     ]);
   });
 
+  it('shows wholesale and retail rates only for Employee Sales schemes', () => {
+    const fixture = TestBed.createComponent(SchemaSetupComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+    httpMock.expectOne(publicApiUrl('commission-scheme-list')).flush({ status: true, data: [] });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[name="wholesaleRate"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="retailRate"]')).not.toBeNull();
+
+    component.draft.type = 'Executive';
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[name="wholesaleRate"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="retailRate"]')).toBeNull();
+
+    component.draft.type = 'Employee Sales';
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[name="wholesaleRate"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="retailRate"]')).not.toBeNull();
+  });
+
   it('posts the scheme editor fields to the add API before updating the list', () => {
     const fixture = TestBed.createComponent(SchemaSetupComponent);
     const component = fixture.componentInstance;
     component.draft.code = 'SCH-SLS-DHA-01';
     component.draft.rate = 2;
+    component.draft.wholesaleRate = 1.25;
+    component.draft.retailRate = 2.5;
     component.draft.branch = 'DHA';
     component.draft.effectiveFrom = '2026-07-01';
     component.saveScheme();
@@ -132,6 +162,8 @@ describe('SchemaSetupComponent', () => {
       basis: '% of Eligible Amount',
       rate: 2,
       rate_mode: 'Percentage',
+      wholesale_rate: 1.25,
+      retail_rate: 2.5,
       branch: 'DHA',
       employee_team: 'All Sales Employees',
       min_target: 0,
@@ -158,6 +190,8 @@ describe('SchemaSetupComponent', () => {
     component.editScheme(original);
     component.draft.code = 'SCH-SLS-DHA-UPDATED';
     component.draft.rate = 3;
+    component.draft.wholesaleRate = 1.75;
+    component.draft.retailRate = 3.25;
     component.draft.branch = 'DHA';
 
     component.saveScheme();
@@ -170,6 +204,8 @@ describe('SchemaSetupComponent', () => {
       basis: '% of Eligible Amount',
       rate: 3,
       rate_mode: 'Percentage',
+      wholesale_rate: 1.75,
+      retail_rate: 3.25,
       branch: 'DHA',
       employee_team: 'All Sales Employees',
       min_target: 100000,

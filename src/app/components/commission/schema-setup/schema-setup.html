@@ -193,6 +193,16 @@
             </select>
           </div>
         </label>
+        <ng-container *ngIf="draft.type === 'Employee Sales'">
+          <label class="form-field">
+            <span>Wholesale rate</span>
+            <input name="wholesaleRate" type="number" min="0" step="0.01" [(ngModel)]="draft.wholesaleRate" />
+          </label>
+          <label class="form-field">
+            <span>Retail rate</span>
+            <input name="retailRate" type="number" min="0" step="0.01" [(ngModel)]="draft.retailRate" />
+          </label>
+        </ng-container>
         <label class="form-field">
           <span>Effective From</span>
           <input name="effectiveFrom" type="date" [(ngModel)]="draft.effectiveFrom" required />

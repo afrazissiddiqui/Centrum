@@ -30,6 +30,10 @@ interface MappingRow {
   schemeCode?: string | null;
   totalSales?: number | null;
   affectedSales?: number | null;
+  wholesaleSales?: number | null;
+  wholesaleCommission?: number | null;
+  retailSales?: number | null;
+  retailCommission?: number | null;
   branch: string;
   context: string;
   contextLabel: string;
@@ -56,6 +60,8 @@ interface CommissionSchemeOption {
   code: string;
   rate: number | null;
   rateMode: 'Percentage' | 'Fixed amount';
+  wholesaleRate?: number | null;
+  retailRate?: number | null;
 }
 
 const COMMISSION_MAPPING_SAVE_URL = publicApiUrl('commission-mapping-save');
@@ -91,6 +97,10 @@ export class MappingTeamsComponent implements OnInit {
         'Payroll Employee',
         'Total Sales',
         'Affected Sales',
+        'Wholesale Sales',
+        'Wholesale Comission',
+        'Retail Sales',
+        'Retail Comission',
         'Branch',
         'From Date',
         'To Date',
@@ -249,6 +259,8 @@ export class MappingTeamsComponent implements OnInit {
             code,
             rate: this.valueAsNumberOrNull(item['rate']),
             rateMode: item['rate_mode'] === 'Fixed amount' ? 'Fixed amount' : 'Percentage',
+            wholesaleRate: this.valueAsNumberOrNull(item['wholesale_rate']),
+            retailRate: this.valueAsNumberOrNull(item['retail_rate']),
           });
         }
         const schemes = [...schemesByCode.values()].sort((left, right) => left.code.localeCompare(right.code));
@@ -803,6 +815,24 @@ export class MappingTeamsComponent implements OnInit {
             this.formatAffectedSales(row.totalSales, row.affectedSales, row.schemeCode),
           ]
         : []),
+      ...(this.selectedTab() === 'sap'
+        ? [
+            this.formatTotalSales(row.wholesaleSales),
+            this.formatSchemeSalesCommission(
+              row.wholesaleSales,
+              row.wholesaleCommission,
+              row.schemeCode,
+              this.selectedCommissionScheme()?.wholesaleRate,
+            ),
+            this.formatTotalSales(row.retailSales),
+            this.formatSchemeSalesCommission(
+              row.retailSales,
+              row.retailCommission,
+              row.schemeCode,
+              this.selectedCommissionScheme()?.retailRate,
+            ),
+          ]
+        : []),
       ...(isExecutive ? [] : [row.context]),
       row.effectiveFrom,
       ...(this.selectedTab() === 'sap' || isExecutive ? [row.effectiveTo ?? ''] : []),
@@ -979,6 +1009,20 @@ export class MappingTeamsComponent implements OnInit {
               this.valueAsNumberOrNull(item['effectiveDelivery']) ??
               this.valueAsNumberOrNull(item['affected_sales'])
             : this.valueAsNumberOrNull(item['affected_sales']),
+        wholesaleSales: this.mapNumberFromKeys(item, ['wholesale_sales', 'wholesaleSales']),
+        wholesaleCommission: this.mapNumberFromKeys(item, [
+          'wholesale_commission',
+          'wholesale_comission',
+          'wholesaleCommission',
+          'wholesaleComission',
+        ]),
+        retailSales: this.mapNumberFromKeys(item, ['retail_sales', 'retailSales']),
+        retailCommission: this.mapNumberFromKeys(item, [
+          'retail_commission',
+          'retail_comission',
+          'retailCommission',
+          'retailComission',
+        ]),
         branch,
         context:
           tab === 'production'
@@ -1111,6 +1155,21 @@ export class MappingTeamsComponent implements OnInit {
     return null;
   }
 
+  private mapNumberFromKeys(item: Record<string, unknown>, keys: string[]): number | null {
+    for (const record of [item, this.isRecord(item['meta']) ? item['meta'] : null]) {
+      if (!record) {
+        continue;
+      }
+      for (const key of keys) {
+        const value = this.valueAsNumberOrNull(record[key]);
+        if (value !== null) {
+          return value;
+        }
+      }
+    }
+    return null;
+  }
+
   private salesForExecutiveBranch(branch: string): number | null {
     return this.executiveSalesByBranch.get(branch) ?? null;
   }
@@ -1142,6 +1201,26 @@ export class MappingTeamsComponent implements OnInit {
       return '–';
     }
     return this.formatTotalSales(Number(((totalSales * scheme.rate) / 100).toFixed(2)));
+  }
+
+  formatSchemeSalesCommission(
+    sales: number | null | undefined,
+    recordedCommission: number | null | undefined,
+    rowSchemeCode: string | null | undefined,
+    rate: number | null | undefined,
+  ): string {
+    const scheme = this.selectedCommissionScheme();
+    if (
+      recordedCommission !== null &&
+      recordedCommission !== undefined &&
+      (!scheme || !rowSchemeCode || rowSchemeCode === scheme.code)
+    ) {
+      return this.formatTotalSales(recordedCommission);
+    }
+    if (sales === null || sales === undefined || rate === null || rate === undefined) {
+      return '–';
+    }
+    return this.formatTotalSales(Number(((sales * rate) / 100).toFixed(2)));
   }
 
   formatAssemblyEffectiveDelivery(

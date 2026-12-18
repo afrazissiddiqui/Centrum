@@ -438,6 +438,28 @@
                   <td class="numeric-cell">
                     {{ formatAffectedSales(row.totalSales, row.affectedSales, row.schemeCode) }}
                   </td>
+                  <td class="numeric-cell">{{ formatTotalSales(row.wholesaleSales) }}</td>
+                  <td class="numeric-cell">
+                    {{
+                      formatSchemeSalesCommission(
+                        row.wholesaleSales,
+                        row.wholesaleCommission,
+                        row.schemeCode,
+                        selectedCommissionScheme()?.wholesaleRate
+                      )
+                    }}
+                  </td>
+                  <td class="numeric-cell">{{ formatTotalSales(row.retailSales) }}</td>
+                  <td class="numeric-cell">
+                    {{
+                      formatSchemeSalesCommission(
+                        row.retailSales,
+                        row.retailCommission,
+                        row.schemeCode,
+                        selectedCommissionScheme()?.retailRate
+                      )
+                    }}
+                  </td>
                 } @else if (selectedTab() === 'executive') {
                   <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
                   <td class="numeric-cell">
