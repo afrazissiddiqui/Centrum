@@ -196,7 +196,7 @@ export class CommissionDashboardComponent {
     void this.router.navigateByUrl(category.route);
   }
 
-  openMonthlyProcessing(): void {
+  openJournalEntry(): void {
     void this.router.navigateByUrl('/commission/monthly-processing');
   }
 

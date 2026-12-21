@@ -6,6 +6,7 @@ import { publicApiUrl } from '../../../config/api.config';
 
 type BatchStatus = 'Draft' | 'Submitted' | 'Calculated' | 'Approved' | 'Transferred' | 'Rejected';
 type DuplicateCheck = 'Passed' | 'Review Required';
+type JournalEntryTab = 'claims' | 'preview' | 'history';
 
 interface CommissionBatch {
   id: string;
@@ -41,8 +42,22 @@ export class MonthlyProcessingComponent implements OnInit {
 
   readonly period = COMMISSION_BATCH_PERIOD;
   readonly periodLabel = 'Nov 2026';
+  readonly batchStatuses: BatchStatus[] = [
+    'Draft',
+    'Submitted',
+    'Calculated',
+    'Approved',
+    'Transferred',
+    'Rejected',
+  ];
   readonly batches = signal<CommissionBatch[]>([]);
   readonly selectedBranch = signal('All Branches');
+  readonly selectedCategory = signal('All Types');
+  readonly selectedStatus = signal('All Statuses');
+  readonly batchQuery = signal('');
+  readonly dateFrom = signal('2026-11-01');
+  readonly dateTo = signal('2026-11-30');
+  readonly activeTab = signal<JournalEntryTab>('claims');
   readonly selectedBatchId = signal('');
   readonly selectedBatchIds = signal<string[]>([]);
   readonly approverComments = signal('');
@@ -59,10 +74,33 @@ export class MonthlyProcessingComponent implements OnInit {
   readonly isClosingPeriod = signal(false);
   readonly isTransferring = signal(false);
   readonly loadError = signal('');
+  readonly categories = computed(() =>
+    [...new Set(this.batches().map((batch) => batch.category).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b),
+    ),
+  );
 
   readonly visibleBatches = computed(() => {
     const branch = this.selectedBranch();
-    return this.batches().filter((batch) => branch === 'All Branches' || batch.branch === branch);
+    const category = this.selectedCategory();
+    const status = this.selectedStatus();
+    const query = this.batchQuery().trim().toLowerCase();
+    const from = this.dateFrom();
+    const to = this.dateTo();
+    const periodStart = `${this.period}-01`;
+    const periodEnd = `${this.period}-${new Date(
+      Number(this.period.slice(0, 4)),
+      Number(this.period.slice(5, 7)),
+      0,
+    ).getDate().toString().padStart(2, '0')}`;
+    const overlapsPeriod = from <= periodEnd && to >= periodStart;
+    return this.batches().filter((batch) =>
+      overlapsPeriod &&
+      (branch === 'All Branches' || batch.branch === branch) &&
+      (category === 'All Types' || batch.category === category) &&
+      (status === 'All Statuses' || batch.status === status) &&
+      (!query || batch.code.toLowerCase().includes(query)),
+    );
   });
   readonly selectedBatch = computed<CommissionBatch | null>(
     () =>
@@ -87,6 +125,17 @@ export class MonthlyProcessingComponent implements OnInit {
   );
 
   ngOnInit(): void {
+    this.loadBatches();
+  }
+
+  loadClaims(): void {
+    if (!this.dateFrom() || !this.dateTo() || this.dateFrom() > this.dateTo()) {
+      this.setNotice('Enter a valid date range where From Date is on or before To Date.', true);
+      return;
+    }
+
+    this.activeTab.set('claims');
+    this.setNotice('');
     this.loadBatches();
   }
 
@@ -636,13 +685,9 @@ export class MonthlyProcessingComponent implements OnInit {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'commission-monthly-processing.csv';
+    link.download = 'commission-journal-entry-batches.csv';
     link.click();
     URL.revokeObjectURL(url);
-  }
-
-  fetchSapData(): void {
-    this.setNotice('SAP data fetch is a demo placeholder; no SAP connection is configured.');
   }
 
   private setNotice(message: string, isError = false): void {

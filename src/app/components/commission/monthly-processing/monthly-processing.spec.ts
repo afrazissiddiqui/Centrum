@@ -66,6 +66,33 @@ describe('MonthlyProcessingComponent', () => {
     expect(component.isLoading()).toBe(false);
   });
 
+  it('filters visible batches by status, type, and batch number', () => {
+    const component = TestBed.createComponent(MonthlyProcessingComponent).componentInstance;
+    component.batches.set([
+      createBatch('Submitted'),
+      { ...createBatch('Approved'), id: '6', code: 'COM-2611-KHI-02', category: 'Production' },
+    ]);
+
+    component.selectedStatus.set('Approved');
+    component.selectedCategory.set('Production');
+    component.batchQuery.set('khi');
+
+    expect(component.visibleBatches().map((batch) => batch.id)).toEqual(['6']);
+  });
+
+  it('shows batches only when the selected date range overlaps the batch period', () => {
+    const component = TestBed.createComponent(MonthlyProcessingComponent).componentInstance;
+    component.batches.set([createBatch('Submitted')]);
+
+    component.dateFrom.set('2026-12-01');
+    component.dateTo.set('2026-12-31');
+    expect(component.visibleBatches()).toEqual([]);
+
+    component.dateFrom.set('2026-11-15');
+    component.dateTo.set('2026-12-10');
+    expect(component.visibleBatches()).toEqual([createBatch('Submitted')]);
+  });
+
   it('approves a submitted batch with remarks and refreshes the batch list', () => {
     const fixture = TestBed.createComponent(MonthlyProcessingComponent);
     const component = fixture.componentInstance;

@@ -137,9 +137,9 @@
                     <button
                       type="button"
                       class="icon-button"
-                      [attr.aria-label]="'Open ' + batch.id + ' in monthly processing'"
+                      [attr.aria-label]="'Open ' + batch.id + ' in Journal Entry'"
                       [title]="'Open ' + batch.id"
-                      (click)="openMonthlyProcessing()"
+                      (click)="openJournalEntry()"
                     >
                       <ui5-icon
                         [attr.name]="batch.status === 'Transferred' ? 'detail-view' : batch.status === 'Submitted' ? 'discussion' : 'slim-arrow-right'"

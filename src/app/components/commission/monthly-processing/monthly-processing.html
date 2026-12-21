@@ -1,24 +1,69 @@
-<main class="monthly-processing-page">
-  <header class="processing-toolbar">
-    <div class="processing-heading">
-      <h1>Monthly Processing</h1>
-      <span class="toolbar-pill">{{ periodLabel }} (Current)</span>
-      <label class="toolbar-select">
-        <span class="visually-hidden">Filter by branch</span>
-        <select [ngModel]="selectedBranch()" (ngModelChange)="selectedBranch.set($event)">
-          <option value="All Branches">All Branches ({{ batches().length }})</option>
-          <option *ngFor="let branch of branches()" [value]="branch">{{ branch }}</option>
-        </select>
-      </label>
+<main class="journal-entry-page">
+  <header class="journal-header">
+    <div class="journal-brand">
+      <div class="journal-brand-icon" aria-hidden="true">
+        <ui5-icon name="employee"></ui5-icon>
+      </div>
+      <div>
+        <h1>Commission Journal Entry</h1>
+        <p>Review commission batches and manage their processing status.</p>
+      </div>
     </div>
-    <div class="toolbar-actions">
-      <button type="button" class="button button--secondary" (click)="exportSummary()">Export Summary</button>
-      <button type="button" class="button button--primary" (click)="fetchSapData()">
-        <ui5-icon name="refresh" aria-hidden="true"></ui5-icon>
-        Fetch SAP Data
-      </button>
-    </div>
+    <button type="button" class="button button--secondary" (click)="exportSummary()">
+      Export Summary
+    </button>
   </header>
+
+  <section class="filter-panel" aria-label="Commission batch filters">
+    <label class="filter-field">
+      <span>From Date</span>
+      <input type="date" [ngModel]="dateFrom()" (ngModelChange)="dateFrom.set($event)" />
+    </label>
+    <label class="filter-field">
+      <span>To Date</span>
+      <input type="date" [ngModel]="dateTo()" (ngModelChange)="dateTo.set($event)" />
+    </label>
+    <label class="filter-field">
+      <span>Branch</span>
+      <select [ngModel]="selectedBranch()" (ngModelChange)="selectedBranch.set($event)">
+        <option value="All Branches">All Branches</option>
+        @for (branch of branches(); track branch) {
+          <option [value]="branch">{{ branch }}</option>
+        }
+      </select>
+    </label>
+    <label class="filter-field">
+      <span>Commission Type</span>
+      <select [ngModel]="selectedCategory()" (ngModelChange)="selectedCategory.set($event)">
+        <option value="All Types">All Types</option>
+        @for (category of categories(); track category) {
+          <option [value]="category">{{ category }}</option>
+        }
+      </select>
+    </label>
+    <label class="filter-field">
+      <span>Batch Status</span>
+      <select [ngModel]="selectedStatus()" (ngModelChange)="selectedStatus.set($event)">
+        <option value="All Statuses">All Statuses</option>
+        @for (status of batchStatuses; track status) {
+          <option [value]="status">{{ status }}</option>
+        }
+      </select>
+    </label>
+    <label class="filter-field filter-field--search">
+      <span>Batch No.</span>
+      <input
+        type="search"
+        placeholder="Search batch number"
+        [ngModel]="batchQuery()"
+        (ngModelChange)="batchQuery.set($event)"
+      />
+    </label>
+    <button type="button" class="button button--primary load-button" (click)="loadClaims()">
+      <ui5-icon name="search" aria-hidden="true"></ui5-icon>
+      Load Batches
+    </button>
+  </section>
 
   @if (notice()) {
     <div class="notice" [class.notice--error]="noticeIsError()" [attr.role]="noticeIsError() ? 'alert' : 'status'">
@@ -29,201 +74,226 @@
     <div class="notice notice--error" role="alert">{{ loadError() }}</div>
   }
 
-  <section class="commission-run-card">
-    <div class="run-copy">
-      <h2>{{ periodLabel }} Commission Run</h2>
-      <p>Select batches below to validate, calculate, approve, or transfer to payroll.</p>
-    </div>
-    <div class="run-actions">
-      <button
-        type="button"
-        class="button button--secondary"
-        [disabled]="isValidating() || isCalculating() || isSubmitting() || isApproving() || isRejecting() || isClosingPeriod() || isTransferring() || isLoading() || !!loadError()"
-        (click)="validateBatches()"
-      >
-        {{ isValidating() ? 'Validating...' : 'Validate Batches' }}
-      </button>
-      <button
-        type="button"
-        class="button button--secondary"
-        [disabled]="isCalculating() || isValidating() || isSubmitting() || isApproving() || isRejecting() || isClosingPeriod() || isTransferring() || isLoading() || !!loadError() || periodClosed()"
-        (click)="calculateCommission()"
-      >
-        {{ isCalculating() ? 'Calculating...' : 'Calculate Commission' }}
-      </button>
-      <button
-        type="button"
-        class="button button--secondary"
-        [disabled]="isSubmitting() || isCalculating() || isValidating() || isApproving() || isRejecting() || isClosingPeriod() || isTransferring() || isLoading() || !!loadError() || periodClosed()"
-        (click)="submitBatchesForApproval()"
-      >
-        {{ isSubmitting() ? 'Submitting...' : 'Submit Batches for Approval' }}
-      </button>
-      <button
-        type="button"
-        class="button button--secondary"
-        [disabled]="periodClosed() || isClosingPeriod() || isTransferring() || isLoading() || isSubmitting() || isCalculating() || isValidating() || isApproving() || isRejecting()"
-        (click)="closePeriod()"
-      >
-        {{ isClosingPeriod() ? 'Closing Period...' : periodClosed() ? 'Period Closed' : 'Close Period' }}
-      </button>
-      <button
-        type="button"
-        class="button button--primary"
-        [disabled]="isTransferring() || isClosingPeriod() || isSubmitting() || isCalculating() || isValidating() || isApproving() || isRejecting() || isLoading() || !!loadError() || periodClosed()"
-        (click)="transferToPayroll()"
-      >
-        {{ isTransferring() ? 'Transferring...' : 'Transfer to Payroll' }}
-      </button>
-    </div>
-  </section>
+  <nav class="journal-tabs" aria-label="Journal entry sections">
+    <button type="button" [class.is-active]="activeTab() === 'claims'" (click)="activeTab.set('claims')">
+      Commission Batches <span>{{ visibleBatches().length }}</span>
+    </button>
+    <button type="button" [class.is-active]="activeTab() === 'preview'" (click)="activeTab.set('preview')">
+      Journal Entry Preview
+    </button>
+    <button type="button" [class.is-active]="activeTab() === 'history'" (click)="activeTab.set('history')">
+      Posting History
+    </button>
+  </nav>
 
-  <div class="processing-layout">
-    <section class="batches-section" aria-labelledby="batches-title">
+  @if (activeTab() === 'claims') {
+    <section class="content-card" aria-labelledby="batches-title">
       <div class="section-heading">
-        <h2 id="batches-title">Commission batches · {{ periodLabel }}</h2>
-        <span>Draft, calculated, or rejected batches may be recalculated</span>
+        <div>
+          <h2 id="batches-title">Commission Batches</h2>
+          <p>Period: {{ periodLabel }} · Select batches to review or process.</p>
+        </div>
+        <span class="period-badge">{{ periodLabel }}</span>
       </div>
 
-      <div class="batch-table-wrap">
-        <div class="table-scroll">
-          <table class="batch-table">
-            <thead>
-              <tr>
-                <th class="selection-cell">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all visible batches"
-                    [checked]="isAllVisibleSelected()"
-                    [disabled]="periodClosed()"
-                    (change)="toggleAllVisible($event)"
-                  />
-                </th>
-                <th>Batch ID</th>
-                <th>Category</th>
-                <th>Branch</th>
-                <th class="numeric-cell">Docs</th>
-                <th class="numeric-cell">PKR</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              @if (isLoading()) {
-                <tr>
-                  <td colspan="7" class="empty-state">Loading commission batches...</td>
+      <div class="table-scroll">
+        <table class="batch-table">
+          <thead>
+            <tr>
+              <th class="selection-cell">
+                <input
+                  type="checkbox"
+                  aria-label="Select all visible batches"
+                  [checked]="isAllVisibleSelected()"
+                  [disabled]="periodClosed()"
+                  (change)="toggleAllVisible($event)"
+                />
+              </th>
+              <th>Batch ID</th>
+              <th>Commission Type</th>
+              <th>Branch</th>
+              <th class="numeric-cell">Documents</th>
+              <th class="numeric-cell">Amount (PKR)</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (isLoading()) {
+              <tr><td colspan="7" class="empty-state">Loading commission batches...</td></tr>
+            } @else if (loadError()) {
+              <tr><td colspan="7" class="empty-state">The commission batch list is unavailable.</td></tr>
+            } @else {
+              @for (batch of visibleBatches(); track batch.id) {
+                <tr
+                  tabindex="0"
+                  [class.is-selected]="selectedBatch()?.id === batch.id"
+                  (click)="selectBatch(batch.id)"
+                  (keydown.enter)="selectBatch(batch.id)"
+                  (keydown.space)="selectBatch(batch.id); $event.preventDefault()"
+                >
+                  <td class="selection-cell" (click)="$event.stopPropagation()">
+                    <input
+                      type="checkbox"
+                      [attr.aria-label]="'Select batch ' + batch.code"
+                      [checked]="selectedBatchIds().includes(batch.id)"
+                      [disabled]="periodClosed()"
+                      (change)="onBatchCheckboxChange(batch.id, $event)"
+                    />
+                  </td>
+                  <td class="batch-id">{{ batch.code }}</td>
+                  <td>{{ batch.category || '—' }}</td>
+                  <td>{{ batch.branch || '—' }}</td>
+                  <td class="numeric-cell">{{ batch.documents }}</td>
+                  <td class="numeric-cell amount-cell">{{ formatPkr(batch.amount) }}</td>
+                  <td>
+                    <span class="status-badge" [ngClass]="'status-badge--' + batch.status.toLowerCase()">
+                      {{ batch.status }}
+                    </span>
+                  </td>
                 </tr>
-              } @else if (loadError()) {
-                <tr>
-                  <td colspan="7" class="empty-state">The commission batch list is unavailable.</td>
-                </tr>
-              } @else {
-                @for (batch of visibleBatches(); track batch.id) {
-                  <tr
-                    tabindex="0"
-                    [class.is-selected]="selectedBatch()?.id === batch.id"
-                    (click)="selectBatch(batch.id)"
-                    (keydown.enter)="selectBatch(batch.id)"
-                    (keydown.space)="selectBatch(batch.id); $event.preventDefault()"
-                  >
-                    <td class="selection-cell" (click)="$event.stopPropagation()">
-                      <input
-                        type="checkbox"
-                        [attr.aria-label]="'Select batch ' + batch.code"
-                        [checked]="selectedBatchIds().includes(batch.id)"
-                        [disabled]="periodClosed()"
-                        (change)="onBatchCheckboxChange(batch.id, $event)"
-                      />
-                    </td>
-                    <td class="batch-id">{{ batch.code }}</td>
-                    <td>{{ batch.category }}</td>
-                    <td>{{ batch.branch }}</td>
-                    <td class="numeric-cell">{{ batch.documents }}</td>
-                    <td class="numeric-cell amount-cell">{{ formatPkr(batch.amount) }}</td>
-                    <td>
-                      <span class="status-badge" [ngClass]="'status-badge--' + batch.status.toLowerCase()">
-                        {{ batch.status }}
-                      </span>
-                    </td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="7" class="empty-state">No commission batches are available for this branch.</td>
-                  </tr>
-                }
+              } @empty {
+                <tr><td colspan="7" class="empty-state">No commission batches match these filters.</td></tr>
               }
-            </tbody>
-            <tfoot>
-              <tr>
-                <td></td>
-                <th colspan="3">Selected batches: {{ selectedVisibleBatches().length }}</th>
-                <td class="numeric-cell">{{ selectedVisibleDocumentCount() }}</td>
-                <td class="numeric-cell amount-cell">{{ formatPkr(selectedAmount()) }}</td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <td></td>
+              <th colspan="3">Selected batches: {{ selectedVisibleBatches().length }}</th>
+              <td class="numeric-cell">{{ selectedVisibleDocumentCount() }}</td>
+              <td class="numeric-cell amount-cell">{{ formatPkr(selectedAmount()) }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
     </section>
 
+    <section class="processing-card" aria-labelledby="processing-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="processing-title">Batch Processing</h2>
+          <p>These actions use the existing commission batch workflow.</p>
+        </div>
+        @if (periodClosed()) {
+          <span class="closed-badge">Period Closed</span>
+        }
+      </div>
+      <div class="processing-actions">
+        <button
+          type="button"
+          class="button button--secondary"
+          [disabled]="isValidating() || isCalculating() || isSubmitting() || isApproving() || isRejecting() || isClosingPeriod() || isTransferring() || isLoading() || !!loadError()"
+          (click)="validateBatches()"
+        >
+          {{ isValidating() ? 'Validating...' : 'Validate Batches' }}
+        </button>
+        <button
+          type="button"
+          class="button button--secondary"
+          [disabled]="isCalculating() || isValidating() || isSubmitting() || isApproving() || isRejecting() || isClosingPeriod() || isTransferring() || isLoading() || !!loadError() || periodClosed()"
+          (click)="calculateCommission()"
+        >
+          {{ isCalculating() ? 'Calculating...' : 'Calculate Commission' }}
+        </button>
+        <button
+          type="button"
+          class="button button--secondary"
+          [disabled]="isSubmitting() || isCalculating() || isValidating() || isApproving() || isRejecting() || isClosingPeriod() || isTransferring() || isLoading() || !!loadError() || periodClosed()"
+          (click)="submitBatchesForApproval()"
+        >
+          {{ isSubmitting() ? 'Submitting...' : 'Submit for Approval' }}
+        </button>
+        <button
+          type="button"
+          class="button button--secondary"
+          [disabled]="periodClosed() || isClosingPeriod() || isTransferring() || isLoading() || isSubmitting() || isCalculating() || isValidating() || isApproving() || isRejecting()"
+          (click)="closePeriod()"
+        >
+          {{ isClosingPeriod() ? 'Closing Period...' : 'Close Period' }}
+        </button>
+        <button
+          type="button"
+          class="button button--primary"
+          [disabled]="isTransferring() || isClosingPeriod() || isSubmitting() || isCalculating() || isValidating() || isApproving() || isRejecting() || isLoading() || !!loadError() || periodClosed()"
+          (click)="transferToPayroll()"
+        >
+          {{ isTransferring() ? 'Transferring...' : 'Transfer to Payroll' }}
+        </button>
+      </div>
+    </section>
+  } @else if (activeTab() === 'preview') {
     @if (selectedBatch(); as batch) {
-      <aside class="approval-card" aria-labelledby="approval-title">
-        <div class="approval-heading">
+      <section class="preview-card" aria-labelledby="preview-title">
+        <div class="preview-heading">
           <div>
-            <h2 id="approval-title">Approval Decision</h2>
-            <p class="approval-batch-id">{{ batch.code }}</p>
+            <h2 id="preview-title">Journal Entry Preview</h2>
+            <p>Available batch details for {{ batch.code }}</p>
           </div>
-          <span class="status-badge" [ngClass]="'status-badge--' + batch.status.toLowerCase()">
-            {{ batch.status }}
-          </span>
+          <span class="status-badge" [ngClass]="'status-badge--' + batch.status.toLowerCase()">{{ batch.status }}</span>
         </div>
-
-        <div class="approval-facts">
-          <div>
-            <span>Batch Amount</span>
-            <strong>PKR {{ formatPkr(batch.amount) }}</strong>
+        <div class="preview-layout">
+          <div class="preview-facts">
+            <div><span>Batch ID</span><strong>{{ batch.code }}</strong></div>
+            <div><span>Commission Type</span><strong>{{ batch.category || '—' }}</strong></div>
+            <div><span>Branch</span><strong>{{ batch.branch || '—' }}</strong></div>
+            <div><span>Period</span><strong>{{ periodLabel }}</strong></div>
+            <div><span>Documents</span><strong>{{ batch.documents }}</strong></div>
+            <div><span>Batch Amount</span><strong>PKR {{ formatPkr(batch.amount) }}</strong></div>
           </div>
-          <div>
-            <span>Duplicate Posting Check</span>
-            <strong
-              [class.check-passed]="batch.duplicateCheck === 'Passed'"
-              [class.check-review]="batch.duplicateCheck !== 'Passed'"
-            >
-              {{ batch.duplicateCheck }}
-            </strong>
-          </div>
+          <aside class="integration-notice">
+            <ui5-icon name="feedback" aria-hidden="true"></ui5-icon>
+            <div>
+              <strong>Journal lines are not available</strong>
+              <p>The current batch API does not provide G/L accounts, debit/credit allocations, or an SAP posting endpoint.</p>
+            </div>
+          </aside>
         </div>
-
-        <label class="comments-field">
-          <span>Approver Comments</span>
-          <textarea
-            rows="4"
-            placeholder="Enter Finance / HR review notes..."
-            [disabled]="isApproving() || isRejecting() || isClosingPeriod() || isTransferring()"
-            [ngModel]="approverComments()"
-            (ngModelChange)="approverComments.set($event)"
-          ></textarea>
-        </label>
-
-        <div class="approval-actions">
-          <button
-            type="button"
-            class="button button--reject"
-            [disabled]="(batch.status !== 'Submitted' && batch.status !== 'Calculated') || periodClosed() || isApproving() || isRejecting() || isClosingPeriod() || isTransferring() || isCalculating() || isSubmitting() || isValidating() || isLoading()"
-            (click)="rejectSelectedBatch()"
-          >
-            {{ isRejecting() ? 'Rejecting...' : 'Reject' }}
-          </button>
-          <button
-            type="button"
-            class="button button--primary"
-            [disabled]="(batch.status !== 'Submitted' && batch.status !== 'Calculated') || periodClosed() || isApproving() || isRejecting() || isClosingPeriod() || isTransferring() || isCalculating() || isSubmitting() || isValidating() || isLoading()"
-            (click)="approveSelectedBatch()"
-          >
-            {{ isApproving() ? 'Approving...' : 'Approve Batch' }}
+        <div class="preview-footer">
+          <span>Preview is limited to data returned by the commission batch service.</span>
+          <button type="button" class="button button--primary" disabled title="SAP Journal Entry posting is not configured">
+            Post to SAP
           </button>
         </div>
-      </aside>
+      </section>
+    } @else {
+      <section class="content-card empty-panel">
+        <h2>Journal Entry Preview</h2>
+        <p>Select a commission batch to view its available details.</p>
+      </section>
     }
-  </div>
+  } @else {
+    <section class="content-card" aria-labelledby="history-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="history-title">Posting History</h2>
+          <p>Current batch statuses for {{ periodLabel }}; historical SAP journal records are not provided by the batch API.</p>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="batch-table history-table">
+          <thead>
+            <tr><th>Batch ID</th><th>Commission Type</th><th>Branch</th><th class="numeric-cell">Amount (PKR)</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            @if (isLoading()) {
+              <tr><td colspan="5" class="empty-state">Loading commission batches...</td></tr>
+            } @else {
+              @for (batch of visibleBatches(); track batch.id) {
+                <tr (click)="selectBatch(batch.id); activeTab.set('preview')">
+                  <td class="batch-id">{{ batch.code }}</td>
+                  <td>{{ batch.category || '—' }}</td>
+                  <td>{{ batch.branch || '—' }}</td>
+                  <td class="numeric-cell amount-cell">{{ formatPkr(batch.amount) }}</td>
+                  <td><span class="status-badge" [ngClass]="'status-badge--' + batch.status.toLowerCase()">{{ batch.status }}</span></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" class="empty-state">No commission batches match these filters.</td></tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
 </main>

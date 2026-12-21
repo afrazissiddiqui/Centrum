@@ -73,7 +73,7 @@ const EXACT_TITLES: Record<string, string> = {
   'commission/schema-setup': 'Commission Scheme Setup',
   'commission/mapping-teams': 'Mappings & Teams',
   'commission/register': 'Commission Register',
-  'commission/monthly-processing': 'Monthly Processing',
+  'commission/monthly-processing': 'Journal Entry',
   'commission/dashboard': 'Commission Dashboard',
 };
 

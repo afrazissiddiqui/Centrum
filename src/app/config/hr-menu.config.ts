@@ -49,7 +49,7 @@ export const HR_MENU_OPTIONS: HrMenuOption[] = [
         icon: 'opportunities',
         children: [
           { label: 'Comission Dashboard', value: 'commission/dashboard', icon: 'bbyd-dashboard', route: '/commission/dashboard' },
-          { label: 'Monthly Processing', value: 'commission/monthly-processing', icon: 'time-entry-request', route: '/commission/monthly-processing' },
+          { label: 'Journal Entry', value: 'commission/monthly-processing', icon: 'table-view', route: '/commission/monthly-processing' },
           { label: 'Schema Setup', value: 'commission/schema-setup', icon: 'settings', route: '/commission/schema-setup' },
           { label: 'Mapping & Teams', value: 'commission/mapping-teams', icon: 'org-chart', route: '/commission/mapping-teams' },
           { label: 'Comission Register', value: 'commission/register', icon: 'table-view', route: '/commission/register' },
