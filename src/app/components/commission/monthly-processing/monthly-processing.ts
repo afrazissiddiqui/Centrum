@@ -60,6 +60,10 @@ export class MonthlyProcessingComponent implements OnInit {
   readonly activeTab = signal<JournalEntryTab>('claims');
   readonly selectedBatchId = signal('');
   readonly selectedBatchIds = signal<string[]>([]);
+  readonly documentDate = signal('');
+  readonly postingDate = signal('');
+  readonly dueDate = signal('');
+  readonly journalRemarks = signal('');
   readonly approverComments = signal('');
   readonly notice = signal('');
   readonly noticeIsError = signal(false);
