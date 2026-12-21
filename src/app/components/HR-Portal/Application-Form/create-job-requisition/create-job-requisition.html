@@ -140,13 +140,13 @@
       <div class="cjr-personal-grid">
         <div class="cjr-personal-col">
           <div class="cjr-row">
-            <label class="cjr-label-required">Person Name:</label>
+            <label>Person Name:</label>
             <input type="text" [ngModel]="personName()" (ngModelChange)="personName.set($event)"
               [class.cjr-invalid]="showFieldError('personName')" (blur)="touch('personName')" />
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">First Name:</label>
+            <label>First Name:</label>
             <input type="text" [ngModel]="firstName()" (ngModelChange)="firstName.set($event)"
               [class.cjr-invalid]="showFieldError('firstName')" (blur)="touch('firstName')" />
           </div>
@@ -158,19 +158,19 @@
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Last Name:</label>
+            <label>Last Name:</label>
             <input type="text" [ngModel]="lastName()" (ngModelChange)="lastName.set($event)"
               [class.cjr-invalid]="showFieldError('lastName')" (blur)="touch('lastName')" />
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Father / Husband Name:</label>
+            <label>Father / Husband Name:</label>
             <input type="text" [ngModel]="fatherOrHusbandName()" (ngModelChange)="fatherOrHusbandName.set($event)"
               [class.cjr-invalid]="showFieldError('fatherOrHusbandName')" (blur)="touch('fatherOrHusbandName')" />
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Gender:</label>
+            <label>Gender:</label>
             <select [ngModel]="gender()" (ngModelChange)="gender.set($event)" [class.cjr-invalid]="showFieldError('gender')"
               (blur)="touch('gender')">
               <option value="">No Selection</option>
@@ -181,7 +181,7 @@
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Marital Status:</label>
+            <label>Marital Status:</label>
             <select [ngModel]="maritalStatus()" (ngModelChange)="maritalStatus.set($event)"
               [class.cjr-invalid]="showFieldError('maritalStatus')" (blur)="touch('maritalStatus')">
               <option value="">No Selection</option>
@@ -191,19 +191,19 @@
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Date of Birth:</label>
+            <label>Date of Birth:</label>
             <input type="date" [ngModel]="dateOfBirthInputValue()" (ngModelChange)="onDateOfBirthChange($event)"
               [class.cjr-invalid]="showFieldError('dateOfBirth')" (blur)="touch('dateOfBirth')" />
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Nationality:</label>
+            <label>Nationality:</label>
             <input type="text" [ngModel]="nationality()" (ngModelChange)="nationality.set($event)"
               [class.cjr-invalid]="showFieldError('nationality')" (blur)="touch('nationality')" />
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Religion:</label>
+            <label>Religion:</label>
             <input type="text" [ngModel]="religion()" (ngModelChange)="religion.set($event)"
               [class.cjr-invalid]="showFieldError('religion')" (blur)="touch('religion')" />
           </div>
@@ -217,67 +217,59 @@
 
         <div class="cjr-personal-col">
           <div class="cjr-row">
-            <label class="cjr-label-required">National ID Card No:</label>
+            <label>National ID Card No:</label>
             <div class="cjr-field">
               <input type="text" placeholder="XXXXX-XXXXXXX-X" inputmode="numeric" maxlength="15" minlength="15"
                 [ngModel]="nationalIdCardNo()" (ngModelChange)="onNationalIdCardNoChange($event)"
                 [class.cjr-invalid]="showFieldError('nationalIdCardNo')" (keydown)="onIntegerKeyDown($event)"
                 (blur)="touch('nationalIdCardNo')" />
-              @if (isRequiredMissing('nationalIdCardNo')) {
-              <div class="cjr-error">This field is required.</div>
-              } @else if (showFieldError('nationalIdCardNo') && nationalIdCardNoInvalid()) {
+              @if (showFieldError('nationalIdCardNo') && nationalIdCardNoInvalid()) {
               <div class="cjr-error">Format must be XXXXX-XXXXXXX-X</div>
               }
             </div>
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Income Tax No:</label>
+            <label>Income Tax No:</label>
             <div class="cjr-field">
               <input type="text" placeholder="XXXXX-XXXXXXX-X" inputmode="numeric" maxlength="15" minlength="15"
                 [ngModel]="incomeTaxNo()" (ngModelChange)="onIncomeTaxNoChange($event)"
                 [class.cjr-invalid]="showFieldError('incomeTaxNo')" (keydown)="onIntegerKeyDown($event)"
                 (blur)="touch('incomeTaxNo')" />
-              @if (isRequiredMissing('incomeTaxNo')) {
-              <div class="cjr-error">This field is required.</div>
-              } @else if (showFieldError('incomeTaxNo') && incomeTaxNoInvalid()) {
+              @if (showFieldError('incomeTaxNo') && incomeTaxNoInvalid()) {
               <div class="cjr-error">Format must be XXXXX-XXXXXXX-X</div>
               }
             </div>
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Contact Number:</label>
+            <label>Contact Number:</label>
             <div class="cjr-field">
               <input type="text" placeholder="0300-1234567" inputmode="numeric" maxlength="12" minlength="12"
                 [ngModel]="contactNumber()" (ngModelChange)="onContactNumberChange($event)"
                 [class.cjr-invalid]="showFieldError('contactNumber')" (keydown)="onIntegerKeyDown($event)"
                 (blur)="touch('contactNumber')" />
-              @if (isRequiredMissing('contactNumber')) {
-              <div class="cjr-error">This field is required.</div>
-              } @else if (showFieldError('contactNumber') && contactNumberInvalid()) {
+              @if (showFieldError('contactNumber') && contactNumberInvalid()) {
               <div class="cjr-error">Format must be XXXX-XXXXXXX</div>
               }
             </div>
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Emergency Contact Number:</label>
+            <label>Emergency Contact Number:</label>
             <div class="cjr-field">
               <input type="text" placeholder="0300-1234567" inputmode="numeric" maxlength="12" minlength="12"
                 [ngModel]="emergencyContactNumber()" (ngModelChange)="onEmergencyContactNumberChange($event)"
                 [class.cjr-invalid]="showFieldError('emergencyContactNumber')" (keydown)="onIntegerKeyDown($event)"
                 (blur)="touch('emergencyContactNumber')" />
-              @if (isRequiredMissing('emergencyContactNumber')) {
-              <div class="cjr-error">This field is required.</div>
-              } @else if (showFieldError('emergencyContactNumber') && emergencyContactNumberInvalid()) {
+              @if (showFieldError('emergencyContactNumber') && emergencyContactNumberInvalid()) {
               <div class="cjr-error">Format must be XXXX-XXXXXXX</div>
               }
             </div>
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Home Address:</label>
+            <label>Home Address:</label>
             <input type="text" [ngModel]="street()" (ngModelChange)="street.set($event)"
               [class.cjr-invalid]="showFieldError('street')" (blur)="touch('street')" />
           </div>
@@ -294,7 +286,7 @@
             </div> -->
 
             <div class="cjr-row">
-              <label class="cjr-label-required">City:</label>
+              <label>City:</label>
             <input type="text" [ngModel]="city()" (ngModelChange)="city.set($event)"
               [class.cjr-invalid]="showFieldError('city')" (blur)="touch('city')" />
           </div>
@@ -339,9 +331,7 @@
               <input type="text" placeholder="54000" inputmode="numeric" maxlength="5" minlength="5"
                 [ngModel]="zipCode()" (ngModelChange)="onZipCodeChange($event)" (keydown)="onIntegerKeyDown($event)"
                 [class.cjr-invalid]="showFieldError('zipCode')" (blur)="touch('zipCode')" />
-              @if (isRequiredMissing('zipCode')) {
-              <div class="cjr-error">This field is required.</div>
-              } @else if (showFieldError('zipCode') && zipCodeInvalid()) {
+              @if (showFieldError('zipCode') && zipCodeInvalid()) {
               <div class="cjr-error">Format must be XXXXX</div>
               }
             </div>
@@ -359,7 +349,7 @@
             </div> -->
 
             <div class="cjr-row">
-              <label class="cjr-label-required">Department:</label>
+              <label>Department:</label>
               <select [ngModel]="departmentInAhcp()" (ngModelChange)="departmentInAhcp.set($event)"
                 [class.cjr-invalid]="showFieldError('departmentInAhcp')" (blur)="touch('departmentInAhcp')">
                 <option value="">No Selection</option>
@@ -370,7 +360,7 @@
             </div>
 
             <div class="cjr-row">
-              <label class="cjr-label-required">Branch:</label>
+              <label>Branch:</label>
               <select [ngModel]="branchLocation()" (ngModelChange)="branchLocation.set($event)"
                 [class.cjr-invalid]="showFieldError('branchLocation')" (blur)="touch('branchLocation')">
                 <option value="">No Selection</option>
@@ -387,7 +377,7 @@
             </div> -->
 
             <div class="cjr-row">
-              <label class="cjr-label-required">Employee Category:</label>
+              <label>Employee Category:</label>
               <select [ngModel]="employmentCategory()" (ngModelChange)="employmentCategory.set($event)"
                 [class.cjr-invalid]="showFieldError('employmentCategory')" (blur)="touch('employmentCategory')">
                 <option value="">No Selection</option>
@@ -398,7 +388,7 @@
             </div>
 
             <div class="cjr-row">
-              <label class="cjr-label-required">Work / Grade Level:</label>
+              <label>Work / Grade Level:</label>
               <select [ngModel]="workGradeLevel()" (ngModelChange)="workGradeLevel.set($event)"
                 [class.cjr-invalid]="showFieldError('workGradeLevel')" (blur)="touch('workGradeLevel')">
                 <option value="">No Selection</option>
@@ -411,7 +401,7 @@
 
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label class="cjr-label-required">Proposed Designation:</label>
+              <label>Proposed Designation:</label>
               <input type="text" [ngModel]="designation()" (ngModelChange)="designation.set($event)"
                 [class.cjr-invalid]="showFieldError('designation')" (blur)="touch('designation')" placeholder="" />
             </div>
@@ -433,7 +423,7 @@
             </div>
 
             <div class="cjr-row">
-              <label class="cjr-label-required">Employee Status:</label>
+              <label>Employee Status:</label>
               <select [ngModel]="employmentStatus()" (ngModelChange)="employmentStatus.set($event)"
                 [class.cjr-invalid]="showFieldError('employmentStatus')" (blur)="touch('employmentStatus')">
                 <option value="">No Selection</option>
@@ -458,7 +448,7 @@
             </div>
 
             <div class="cjr-row cjr-row--textarea">
-              <label class="cjr-label-required">Job Description:</label>
+              <label>Job Description:</label>
               <textarea rows="3" [ngModel]="jobDescription()" (ngModelChange)="jobDescription.set($event)"
                 [class.cjr-invalid]="showFieldError('jobDescription')" (blur)="touch('jobDescription')"
                 placeholder="Role description"></textarea>
@@ -509,7 +499,7 @@
         <div class="cjr-personal-grid">
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label class="cjr-label-required">Institution:</label>
+              <label>Institution:</label>
               <input type="text" [ngModel]="educationSections()[i].institute"
                 (ngModelChange)="updateEducationField(i, 'institute', $event)"
                 [class.cjr-invalid]="showFieldError(educationFieldKey('Institute', i))"
@@ -545,7 +535,7 @@
 
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label class="cjr-label-required">Qualification:</label>
+              <label>Qualification:</label>
               <input type="text" [ngModel]="educationSections()[i].qualification"
                 (ngModelChange)="updateEducationField(i, 'qualification', $event)"
                 [class.cjr-invalid]="showFieldError(educationFieldKey('Qualification', i))"
@@ -863,7 +853,7 @@
       <div class="cjr-personal-grid">
         <div class="cjr-personal-col">
           <div class="cjr-row">
-            <label class="cjr-label-required">Gross Salary:</label>
+            <label>Gross Salary:</label>
             <input type="text" inputmode="decimal" [ngModel]="basicSalary()"
               (ngModelChange)="onGrossSalaryChange($event)" (keydown)="onDecimalKeyDown($event)"
               [class.cjr-invalid]="showFieldError('basicSalary')" (blur)="touch('basicSalary')" />
@@ -912,7 +902,7 @@
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Account Type:</label>
+            <label>Account Type:</label>
             <input type="text" [ngModel]="accountType()" (ngModelChange)="accountType.set($event)"
               [class.cjr-invalid]="showFieldError('accountType')" (blur)="touch('accountType')" />
           </div>
@@ -950,7 +940,7 @@
           </div>
 
           <div class="cjr-row">
-            <label class="cjr-label-required">Effective Joining Date:</label>
+            <label>Effective Joining Date:</label>
             <input type="date" [ngModel]="dateOfJoining()" (ngModelChange)="dateOfJoining.set($event)"
               [class.cjr-invalid]="showFieldError('dateOfJoining')" (blur)="touch('dateOfJoining')" />
           </div>
@@ -1217,14 +1207,14 @@
 
         <div class="cjr-personal-col">
           <div class="cjr-row">
-            <label class="cjr-label-required">Employee Name:</label>
+            <label>Employee Name:</label>
             <input type="text" [ngModel]="loginEmployeeName()" (ngModelChange)="loginEmployeeName.set($event)"
               [class.cjr-invalid]="showFieldError('loginEmployeeName')" (blur)="touch('loginEmployeeName')"
               placeholder="Enter employee name..." />
           </div>
 
           <div class="cjr-row">
-            <label [class.cjr-label-required]="isMandatory('password')">Password:</label>
+            <label>Password:</label>
             <input type="password" [ngModel]="password()" (ngModelChange)="password.set($event)"
               [class.cjr-invalid]="showFieldError('password')" (blur)="touch('password')"
               placeholder="Enter password..." />

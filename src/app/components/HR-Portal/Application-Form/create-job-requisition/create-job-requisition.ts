@@ -88,34 +88,6 @@ const WORK_GRADE_LEVEL_OPTIONS = [
 
 ] as const;
 
-const BASE_MANDATORY_FIELDS = [
-  'personName',
-  'firstName',
-  'lastName',
-  'fatherOrHusbandName',
-  'gender',
-  'maritalStatus',
-  'dateOfBirth',
-  'nationality',
-  'religion',
-  'nationalIdCardNo',
-  'incomeTaxNo',
-  'contactNumber',
-  'emergencyContactNumber',
-  'street',
-  'city',
-  'departmentInAhcp',
-  'branchLocation',
-  'employmentCategory',
-  'workGradeLevel',
-  'designation',
-  'employmentStatus',
-  'jobDescription',
-  'basicSalary',
-  'dateOfJoining',
-  'loginEmployeeName',
-] as const;
-
 interface LeaveManagementRow {
   leaveType: string;
   leavesAllocated: string;
@@ -444,16 +416,8 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
   }
 
   protected isMandatory(field: string): boolean {
-    if (
-      field.startsWith('educationInstitute-') ||
-      field.startsWith('educationQualification-')
-    ) {
-      return true;
-    }
-    if (this.isOptionalField(field)) {
-      return false;
-    }
-    return this.getActiveMandatoryFields().includes(field);
+    void field;
+    return false;
   }
 
   protected showFieldError(field: string): boolean {
@@ -943,17 +907,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
   }
 
   private getActiveMandatoryFields(): string[] {
-    const fields: string[] = [...BASE_MANDATORY_FIELDS];
-    if (!this.editingApiId()) {
-      fields.push('password');
-    }
-    this.educationSections().forEach((_, index) => {
-      fields.push(
-        this.educationFieldKey('Institute', index),
-        this.educationFieldKey('Qualification', index),
-      );
-    });
-    return fields;
+    return [];
   }
 
   private touchAllMandatory(): void {

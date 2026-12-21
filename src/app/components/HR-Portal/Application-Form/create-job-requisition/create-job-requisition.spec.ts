@@ -143,6 +143,20 @@ describe('CreateJobRequisitionComponent validation', () => {
     expect(editableComponent.isRequiredMissing('personName')).toBeFalse();
   });
 
+  it('does not require any application profile fields', () => {
+    const profileComponent = component as unknown as {
+      isMandatory: (field: string) => boolean;
+      isRequiredMissing: (field: string) => boolean;
+      validationSubmitted: { set: (value: boolean) => void };
+    };
+    profileComponent.validationSubmitted.set(true);
+
+    expect(profileComponent.isMandatory('personName')).toBeFalse();
+    expect(profileComponent.isMandatory('educationInstitute-0')).toBeFalse();
+    expect(profileComponent.isMandatory('password')).toBeFalse();
+    expect(profileComponent.isRequiredMissing('personName')).toBeFalse();
+  });
+
   it('adds multiple selected files to the Others attachment payload', () => {
     const attachmentComponent = component as any;
     attachmentComponent.attachmentRows.set([
