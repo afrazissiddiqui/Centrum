@@ -1,10 +1,18 @@
 import '@angular/compiler';
+import { HttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AddPayrollProcessComponent } from './add-payroll-process';
 import { AHCP_API_BASE_URL, publicApiUrl } from '../../../../../config/api.config';
-import { ApplicationFormRecord } from '../../../../../services/application-form.service';
+import { ApplicationFormRecord, ApplicationFormService } from '../../../../../services/application-form.service';
+import { AlertService } from '../../../../../services/alert.service';
+import { AuthService } from '../../../../../services/auth.service';
+import { AttendanceManagementService } from '../../../../../services/attendance-management.service';
+import { LoanAdvanceService } from '../../../../../services/loan-advance.service';
+import { PayrollProcessingService } from '../../../../../services/payroll-processing.service';
 import {
   computeBasicSalary,
   computeGratuity,
@@ -20,10 +28,50 @@ import {
   computePayrollCounting,
   computeRatePerDay,
 } from '../../payroll-setup/payroll-setup.service';
+import { PayrollSetupService } from '../../payroll-setup/payroll-setup.service';
 import { sumSubmittedOvertimeHours } from '../payroll-overtime.util';
 import { selectPayrollEmployeesForSubmission } from '../payroll-employee-selection.util';
 
 describe('AddPayrollProcessComponent profile mapping', () => {
+  it('keeps saved payroll rows visible in edit mode when the saved branch is selected', () => {
+    TestBed.configureTestingModule({
+      imports: [AddPayrollProcessComponent],
+      providers: [
+        { provide: HttpClient, useValue: {} },
+        { provide: ApplicationFormService, useValue: {} },
+        { provide: AlertService, useValue: {} },
+        { provide: AuthService, useValue: {} },
+        { provide: AttendanceManagementService, useValue: {} },
+        { provide: LoanAdvanceService, useValue: {} },
+        { provide: PayrollSetupService, useValue: { minimumWage: signal(0) } },
+        { provide: PayrollProcessingService, useValue: {} },
+        { provide: Router, useValue: {} },
+        { provide: ActivatedRoute, useValue: {} },
+      ],
+    });
+
+    const component = TestBed.createComponent(AddPayrollProcessComponent).componentInstance;
+    const employee: ApplicationFormRecord = {
+      EmployeeCode: 'EMP-001',
+      EmployeeName: 'Example Employee',
+      Department: 'Finance',
+      EmployeeNature: '',
+      Designation: 'Accountant',
+      ReportingManager: '',
+      EmploymentType: '',
+      EmploymentStatus: '',
+      EmploymentCategory: '',
+      status: '',
+      apiId: 'EMP-001',
+    };
+
+    component.editingPayrollId.set('42');
+    component.selectedBranch.set('DHA');
+    component.employeeSummaries.set([employee]);
+
+    expect(component.filteredEmployeeSummaries()).toEqual([employee]);
+  });
+
   it('loads commission for the selected payroll period and applies it to employee rows', () => {
     const component = Object.create(AddPayrollProcessComponent.prototype) as any;
     const get = vi.fn(() =>

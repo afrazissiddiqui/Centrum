@@ -317,7 +317,7 @@ export class AddPayrollProcessComponent implements OnInit {
     const list = this.employeeSummaries();
     const branch = this.selectedBranch();
     const search = this.searchText().trim().toLowerCase();
-    const branchFiltered = branch
+    const branchFiltered = branch && !this.editingPayrollId()
       ? list.filter(
           (record) =>
             resolveBranchCode(record.detail?.personalInfo.branchLocation ?? '') === branch,
