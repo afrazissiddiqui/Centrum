@@ -1,37 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, CUSTOM_ELEMENTS_SCHEMA, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { publicApiUrl } from '../../../config/api.config';
+import Swal from 'sweetalert2';
+import {
+  CommissionJeClaim,
+  CommissionJePreviewResponse,
+  CommissionJeRecord,
+  CommissionJeService,
+  JournalEntryStatus,
+} from '../../../services/commission-je.service';
 
-type BatchStatus = 'Draft' | 'Submitted' | 'Calculated' | 'Approved' | 'Transferred' | 'Rejected';
-type DuplicateCheck = 'Passed' | 'Review Required';
 type JournalEntryTab = 'claims' | 'preview' | 'history';
-
-interface CommissionBatch {
-  id: string;
-  code: string;
-  employeeCode: string;
-  employeeName: string;
-  category: string;
-  branch: string;
-  documents: number;
-  amount: number;
-  period: string;
-  status: BatchStatus;
-  duplicateCheck: DuplicateCheck;
-  sapJeNo: string;
-}
-
-const COMMISSION_BATCH_PERIOD = '2026-11';
-const COMMISSION_BATCH_LIST_URL = publicApiUrl(
-  `commission-batch-list?period=${encodeURIComponent(COMMISSION_BATCH_PERIOD)}`,
-);
-const COMMISSION_BATCH_VALIDATE_URL = publicApiUrl('commission-batch-validate');
-const COMMISSION_BATCH_CALCULATE_URL = publicApiUrl('commission-batch-calculate');
-const COMMISSION_BATCH_SUBMIT_URL = publicApiUrl('commission-batch-submit');
-const COMMISSION_PERIOD_CLOSE_URL = publicApiUrl('commission-period-close');
-const COMMISSION_TRANSFER_TO_PAYROLL_URL = publicApiUrl('commission-transfer-to-payroll');
 
 @Component({
   selector: 'app-monthly-processing',
@@ -42,662 +22,395 @@ const COMMISSION_TRANSFER_TO_PAYROLL_URL = publicApiUrl('commission-transfer-to-
   styleUrl: './monthly-processing.css',
 })
 export class MonthlyProcessingComponent implements OnInit {
-  private readonly http = inject(HttpClient);
+  private readonly je = inject(CommissionJeService);
 
-  readonly period = COMMISSION_BATCH_PERIOD;
-  readonly periodLabel = 'Nov 2026';
-  readonly batchStatuses: BatchStatus[] = [
-    'Draft',
-    'Submitted',
-    'Calculated',
-    'Approved',
-    'Transferred',
-    'Rejected',
-  ];
-  readonly batches = signal<CommissionBatch[]>([]);
+  readonly dateFrom = signal('');
+  readonly dateTo = signal('');
+  readonly selectedEmployee = signal<number | ''>('');
   readonly selectedBranch = signal('All Branches');
   readonly selectedCategory = signal('All Types');
-  readonly selectedStatus = signal('All Statuses');
-  readonly batchQuery = signal('');
-  readonly dateFrom = signal('2026-11-01');
-  readonly dateTo = signal('2026-11-30');
+  readonly selectedStatus = signal('unposted');
+  readonly claimQuery = signal('');
   readonly activeTab = signal<JournalEntryTab>('claims');
-  readonly selectedBatchId = signal('');
-  readonly selectedBatchIds = signal<string[]>([]);
-  readonly documentDate = signal('');
-  readonly postingDate = signal('');
-  readonly dueDate = signal('');
+
+  readonly claims = signal<CommissionJeClaim[]>([]);
+  readonly selectedApprovalIds = signal<number[]>([]);
+  readonly preview = signal<CommissionJePreviewResponse | null>(null);
+  readonly history = signal<CommissionJeRecord[]>([]);
+  readonly detail = signal<CommissionJeRecord | null>(null);
+  readonly editingDraftId = signal<number | null>(null);
+  readonly editingDraftDocNo = signal('');
+
+  readonly documentDate = signal(this.today());
+  readonly postingDate = signal(this.today());
+  readonly dueDate = signal(this.today());
   readonly journalRemarks = signal('');
-  readonly approverComments = signal('');
+  readonly debitGlCode = signal('O10501001');
+  readonly creditGlCode = signal('L20203003');
+
+  readonly historyStatus = signal<JournalEntryStatus | 'all'>('all');
+  readonly historyFrom = signal('');
+  readonly historyTo = signal('');
+  readonly historySearch = signal('');
+  readonly historyPage = signal(1);
+  readonly historyLastPage = signal(1);
+  readonly historyTotal = signal(0);
+
+  readonly isLoading = signal(false);
+  readonly isHistoryLoading = signal(false);
+  readonly isPreviewing = signal(false);
+  readonly isSavingDraft = signal(false);
+  readonly isPosting = signal(false);
+  readonly isCancelling = signal(false);
+  readonly isRetrying = signal(false);
   readonly notice = signal('');
   readonly noticeIsError = signal(false);
-  readonly periodClosed = signal(false);
-  readonly branches = signal<string[]>([]);
-  readonly isLoading = signal(true);
-  readonly isValidating = signal(false);
-  readonly isCalculating = signal(false);
-  readonly isSubmitting = signal(false);
-  readonly isApproving = signal(false);
-  readonly isRejecting = signal(false);
-  readonly isClosingPeriod = signal(false);
-  readonly isTransferring = signal(false);
   readonly loadError = signal('');
-  readonly categories = computed(() =>
-    [...new Set(this.batches().map((batch) => batch.category).filter(Boolean))].sort((a, b) =>
-      a.localeCompare(b),
-    ),
-  );
 
-  readonly visibleBatches = computed(() => {
-    const branch = this.selectedBranch();
-    const category = this.selectedCategory();
-    const status = this.selectedStatus();
-    const query = this.batchQuery().trim().toLowerCase();
-    const from = this.dateFrom();
-    const to = this.dateTo();
-    const periodStart = `${this.period}-01`;
-    const periodEnd = `${this.period}-${new Date(
-      Number(this.period.slice(0, 4)),
-      Number(this.period.slice(5, 7)),
-      0,
-    ).getDate().toString().padStart(2, '0')}`;
-    const overlapsPeriod = from <= periodEnd && to >= periodStart;
-    return this.batches().filter((batch) =>
-      overlapsPeriod &&
-      (branch === 'All Branches' || batch.branch === branch) &&
-      (category === 'All Types' || batch.category === category) &&
-      (status === 'All Statuses' || batch.status === status) &&
-      (!query || batch.code.toLowerCase().includes(query)),
-    );
+  readonly branches = computed(() => [
+    ...new Set(this.claims().map((claim) => claim.branch).filter((value): value is string => !!value)),
+  ].sort());
+  readonly employees = computed(() => {
+    const map = new Map<number, string>();
+    this.claims().forEach((claim) => {
+      if (claim.employee_id != null) {
+        map.set(claim.employee_id, `${claim.employee_code || ''} ${claim.employee_name || ''}`.trim());
+      }
+    });
+    return [...map.entries()].map(([id, name]) => ({ id, name }));
   });
-  readonly selectedBatch = computed<CommissionBatch | null>(
-    () =>
-      this.visibleBatches().find((batch) => batch.id === this.selectedBatchId()) ??
-      this.visibleBatches()[0] ??
-      null,
-  );
-  readonly isAllVisibleSelected = computed(
-    () =>
-      this.visibleBatches().length > 0 &&
-      this.visibleBatches().every((batch) => this.selectedBatchIds().includes(batch.id)),
-  );
-  readonly selectedVisibleBatches = computed(() => {
-    const selectedIds = new Set(this.selectedBatchIds());
-    return this.visibleBatches().filter((batch) => selectedIds.has(batch.id));
+  readonly selectedClaims = computed(() => {
+    const ids = new Set(this.selectedApprovalIds());
+    return this.claims().filter((claim) => ids.has(claim.approval_id));
   });
   readonly selectedAmount = computed(() =>
-    this.selectedVisibleBatches().reduce((total, batch) => total + batch.amount, 0),
+    this.selectedClaims().reduce((total, claim) => total + Number(claim.claimed_amount || 0), 0),
   );
-  readonly selectedVisibleDocumentCount = computed(() =>
-    this.selectedVisibleBatches().reduce((total, batch) => total + batch.documents, 0),
-  );
+  readonly visibleClaims = computed(() => {
+    const query = this.claimQuery().trim().toLowerCase();
+    return this.claims().filter((claim) =>
+      !query ||
+      claim.claim_no?.toLowerCase().includes(query) ||
+      claim.employee_code?.toLowerCase().includes(query) ||
+      claim.employee_name?.toLowerCase().includes(query),
+    );
+  });
+  readonly isAllVisibleSelected = computed(() => {
+    const selectable = this.visibleClaims().filter((claim) => claim.can_select);
+    return selectable.length > 0 && selectable.every((claim) => this.selectedApprovalIds().includes(claim.approval_id));
+  });
 
   ngOnInit(): void {
-    this.loadBatches();
+    this.loadClaims();
   }
 
   loadClaims(): void {
-    if (!this.dateFrom() || !this.dateTo() || this.dateFrom() > this.dateTo()) {
-      this.setNotice('Enter a valid date range where From Date is on or before To Date.', true);
-      return;
-    }
-
-    this.activeTab.set('claims');
-    this.setNotice('');
-    this.loadBatches();
-  }
-
-  private loadBatches(preserveSelection = false): void {
-    const previousSelectedBatchId = this.selectedBatchId();
-    const previousSelectedBatchIds = this.selectedBatchIds();
     this.isLoading.set(true);
     this.loadError.set('');
-    this.http.get<unknown>(COMMISSION_BATCH_LIST_URL).subscribe({
+    this.je.getClaims({
+      claim_status: this.selectedStatus(),
+      from_date: this.dateFrom() || undefined,
+      to_date: this.dateTo() || undefined,
+      branch: this.selectedBranch() === 'All Branches' ? undefined : this.selectedBranch(),
+      commission_type: this.selectedCategory() === 'All Types' ? undefined : this.categoryApiValue(),
+      employee_id: this.selectedEmployee() || undefined,
+      claim_no: this.claimQuery().trim() || undefined,
+    }).subscribe({
       next: (response) => {
-        const mapped = this.mapBatchListResponse(response);
-        if (mapped === null) {
-          this.loadError.set('Commission batches could not be loaded. The API response was invalid.');
-        } else {
-          this.batches.set(mapped.batches);
-          this.branches.set(mapped.branches);
-          this.periodClosed.set(mapped.periodClosed);
-          const batchIds = new Set(mapped.batches.map((batch) => batch.id));
-          const retainedSelectedBatchIds = preserveSelection
-            ? previousSelectedBatchIds.filter((id) => batchIds.has(id))
-            : [];
-          const selectedBatchIds = retainedSelectedBatchIds.length
-            ? retainedSelectedBatchIds
-            : mapped.batches[0]
-              ? [mapped.batches[0].id]
-              : [];
-          this.selectedBatchIds.set(selectedBatchIds);
-          this.selectedBatchId.set(
-            preserveSelection && batchIds.has(previousSelectedBatchId)
-              ? previousSelectedBatchId
-              : selectedBatchIds[0] ?? '',
-          );
-          this.loadError.set('');
-        }
+        const record = this.asRecord(response);
+        const data = record ? record['data'] : null;
+        const claims = Array.isArray(data) ? data.filter((item): item is CommissionJeClaim => this.isRecord(item)) as CommissionJeClaim[] : [];
+        this.claims.set(claims);
+        const ids = new Set(claims.filter((claim) => claim.can_select).map((claim) => claim.approval_id));
+        this.selectedApprovalIds.update((selected) => selected.filter((id) => ids.has(id)));
         this.isLoading.set(false);
       },
       error: (error: unknown) => {
-        this.loadError.set(
-          this.apiErrorMessage(error, 'Unable to load commission batches. Please try again later.'),
-        );
         this.isLoading.set(false);
+        this.loadError.set(this.apiErrorMessage(error, 'Unable to load commission claims.'));
       },
     });
   }
 
-  selectBatch(batchId: string): void {
-    this.selectedBatchId.set(batchId);
-    this.setNotice('');
+  loadHistory(): void {
+    this.isHistoryLoading.set(true);
+    this.je.getHistory({
+      status: this.historyStatus(),
+      per_page: 20,
+      page: this.historyPage(),
+      from_date: this.historyFrom() || undefined,
+      to_date: this.historyTo() || undefined,
+      search: this.historySearch().trim() || undefined,
+    }).subscribe({
+      next: (response) => {
+        const record = this.asRecord(response);
+        const data = record?.['data'];
+        this.history.set(Array.isArray(data) ? data as CommissionJeRecord[] : []);
+        const meta = this.asRecord(record?.['meta']);
+        this.historyLastPage.set(Number(meta?.['last_page'] || 1));
+        this.historyTotal.set(Number(meta?.['total'] || 0));
+        this.isHistoryLoading.set(false);
+      },
+      error: (error: unknown) => {
+        this.isHistoryLoading.set(false);
+        this.setNotice(this.apiErrorMessage(error, 'Unable to load posting history.'), true);
+      },
+    });
   }
 
-  toggleBatchSelection(batchId: string, checked: boolean): void {
-    this.selectedBatchIds.update((ids) =>
-      checked ? (ids.includes(batchId) ? ids : [...ids, batchId]) : ids.filter((id) => id !== batchId),
-    );
-    if (checked) {
-      this.selectedBatchId.set(batchId);
-    }
+  openHistory(): void {
+    this.activeTab.set('history');
+    this.loadHistory();
+  }
+
+  toggleClaim(id: number, event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.selectedApprovalIds.update((ids) => target.checked
+      ? [...new Set([...ids, id])]
+      : ids.filter((selected) => selected !== id));
   }
 
   toggleAllVisible(event: Event): void {
-    const target = event.currentTarget;
-    if (!(target instanceof HTMLInputElement)) {
-      return;
-    }
-    const checked = target.checked;
-    const visibleIds = this.visibleBatches().map((batch) => batch.id);
-    this.selectedBatchIds.update((ids) =>
-      checked
-        ? [...new Set([...ids, ...visibleIds])]
-        : ids.filter((id) => !visibleIds.includes(id)),
-    );
+    const target = event.target as HTMLInputElement;
+    const selectableIds = this.visibleClaims().filter((claim) => claim.can_select).map((claim) => claim.approval_id);
+    this.selectedApprovalIds.update((ids) => target.checked
+      ? [...new Set([...ids, ...selectableIds])]
+      : ids.filter((id) => !selectableIds.includes(id)));
   }
 
-  onBatchCheckboxChange(batchId: string, event: Event): void {
-    const target = event.currentTarget;
-    if (!(target instanceof HTMLInputElement)) {
-      return;
-    }
-    this.toggleBatchSelection(batchId, target.checked);
-  }
-
-  validateBatches(): void {
-    if (
-      this.isValidating() ||
-      this.isCalculating() ||
-      this.isSubmitting() ||
-      this.isApproving() ||
-      this.isRejecting() ||
-      this.isClosingPeriod() ||
-      this.isTransferring()
-    ) {
-      return;
-    }
-
-    const batches = this.selectedVisibleBatches();
-    if (!batches.length) {
-      this.setNotice('Select one or more batches to validate.');
-      return;
-    }
-
-    const batchIds = batches.map((batch) => Number(batch.id));
-    if (!batchIds.every((id) => Number.isSafeInteger(id) && id > 0)) {
-      this.setNotice('Batch validation could not run because a selected batch has an invalid ID.', true);
-      return;
-    }
-
-    this.setNotice('');
-    this.isValidating.set(true);
-    this.http.post<unknown>(COMMISSION_BATCH_VALIDATE_URL, {
-      period: this.period,
-      batch_ids: batchIds,
-    }).subscribe({
+  previewJe(): void {
+    if (!this.selectedApprovalIds().length && !this.editingDraftId()) return;
+    if (this.isPreviewing()) return;
+    this.isPreviewing.set(true);
+    this.je.preview(this.payload()).subscribe({
       next: (response) => {
-        this.isValidating.set(false);
-        if (!this.isRecord(response)) {
-          this.setNotice('Pre-calculation batch validation returned an invalid response.', true);
-          return;
-        }
-
-        const successful = response['status'] === true || response['valid'] === true;
-        const failed = response['status'] === false || response['valid'] === false;
-        if (failed || !successful) {
-          this.setNotice(
-            this.valueAsString(response['message']) || 'Pre-calculation batch validation failed.',
-            true,
-          );
-          return;
-        }
-
-        this.setNotice(
-          this.valueAsString(response['message']) || 'Pre-calculation batch validation completed.',
-        );
+        const preview = response as CommissionJePreviewResponse;
+        this.preview.set(preview);
+        this.syncHeader(preview.header);
+        this.activeTab.set('preview');
+        this.isPreviewing.set(false);
       },
       error: (error: unknown) => {
-        this.isValidating.set(false);
-        this.setNotice(
-          this.apiErrorMessage(error, 'Unable to validate batches. Please try again later.'),
-          true,
-        );
+        this.isPreviewing.set(false);
+        this.setNotice(this.apiErrorMessage(error, 'Unable to preview the journal entry.'), true);
       },
     });
   }
 
-  calculateCommission(): void {
-    if (this.periodClosed()) {
-      this.setNotice('The Nov 2026 commission period is closed.');
-      return;
-    }
-    if (
-      this.isCalculating() ||
-      this.isValidating() ||
-      this.isSubmitting() ||
-      this.isApproving() ||
-      this.isRejecting() ||
-      this.isClosingPeriod() ||
-      this.isTransferring()
-    ) {
-      return;
-    }
-
-    const selectedBatches = this.selectedVisibleBatches();
-    if (!selectedBatches.length) {
-      this.setNotice('Select one or more batches to calculate.');
-      return;
-    }
-
-    const eligibleStatuses: BatchStatus[] = ['Draft', 'Calculated', 'Rejected'];
-    if (selectedBatches.some((batch) => !eligibleStatuses.includes(batch.status))) {
-      this.setNotice('Only draft, calculated, or rejected batches can be recalculated.');
-      return;
-    }
-
-    const batchIds = selectedBatches.map((batch) => Number(batch.id));
-    if (!batchIds.every((id) => Number.isSafeInteger(id) && id > 0)) {
-      this.setNotice('Commission calculation could not run because a selected batch has an invalid ID.', true);
-      return;
-    }
-
-    this.setNotice('');
-    this.isCalculating.set(true);
-    this.http.post<unknown>(COMMISSION_BATCH_CALCULATE_URL, {
-      period: this.period,
-      batch_ids: batchIds,
-    }).subscribe({
+  saveDraft(): void {
+    if ((!this.selectedApprovalIds().length && !this.editingDraftId()) || this.isSavingDraft()) return;
+    this.isSavingDraft.set(true);
+    const payload = this.editingDraftId() ? { ...this.payload(), id: this.editingDraftId()! } : this.payload();
+    this.je.saveDraft(payload).subscribe({
       next: (response) => {
-        this.isCalculating.set(false);
-        if (
-          this.isRecord(response) &&
-          (response['status'] === false || response['success'] === false)
-        ) {
-          this.setNotice(
-            this.valueAsString(response['message']) || 'Commission batch calculation failed.',
-            true,
-          );
-          return;
-        }
-
-        this.setNotice(
-          this.isRecord(response) && this.valueAsString(response['message'])
-            ? this.valueAsString(response['message'])
-            : `Commission calculated for ${batchIds.length} batch${batchIds.length === 1 ? '' : 'es'}.`,
-        );
-        this.loadBatches(true);
+        const record = this.asRecord(response);
+        const data = this.asRecord(record?.['data']);
+        const documentNo = data ? String(data['document_no'] || '') : '';
+        this.isSavingDraft.set(false);
+        this.setNotice(documentNo ? `Draft ${documentNo} saved.` : 'Draft saved.');
+        this.editingDraftId.set(documentNo ? Number(data?.['id'] || 0) || null : null);
+        this.editingDraftDocNo.set(documentNo);
+        this.loadClaims();
+        this.loadHistory();
       },
       error: (error: unknown) => {
-        this.isCalculating.set(false);
-        this.setNotice(
-          this.apiErrorMessage(error, 'Unable to calculate commission batches. Please try again later.'),
-          true,
-        );
+        this.isSavingDraft.set(false);
+        this.setNotice(this.apiErrorMessage(error, 'Unable to save draft.'), true);
       },
     });
   }
 
-  submitBatchesForApproval(): void {
-    if (this.periodClosed()) {
-      this.setNotice('The Nov 2026 commission period is closed.');
-      return;
-    }
-    if (
-      this.isSubmitting() ||
-      this.isCalculating() ||
-      this.isValidating() ||
-      this.isApproving() ||
-      this.isRejecting() ||
-      this.isClosingPeriod() ||
-      this.isTransferring()
-    ) {
-      return;
-    }
+  async postToSap(): Promise<void> {
+    if ((!this.selectedApprovalIds().length && !this.editingDraftId()) || this.isPosting()) return;
+    const result = await Swal.fire({
+      title: 'Post Journal Voucher to SAP?',
+      html: `Claims: <b>${this.editingDraftId() ? this.preview()?.claims?.length || 0 : this.selectedApprovalIds().length}</b><br>Total: <b>${this.formatPkr(this.preview() ? (this.preview()?.header.total_debit || 0) : this.selectedAmount())}</b><br>Posting Date: <b>${this.postingDate()}</b><br>Debit: <b>${this.debitGlCode()}</b> / Credit: <b>${this.creditGlCode()}</b>`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Post to SAP',
+    });
+    if (!result.isConfirmed) return;
 
-    const selectedBatches = this.selectedVisibleBatches();
-    if (!selectedBatches.length) {
-      this.setNotice('Select one or more calculated batches to submit.');
-      return;
-    }
-    if (selectedBatches.some((batch) => batch.status !== 'Calculated')) {
-      this.setNotice('Only calculated batches can be submitted for approval.');
-      return;
-    }
-
-    const batchIds = selectedBatches.map((batch) => Number(batch.id));
-    if (!batchIds.every((id) => Number.isSafeInteger(id) && id > 0)) {
-      this.setNotice('Batch submission could not run because a selected batch has an invalid ID.', true);
-      return;
-    }
-
-    this.setNotice('');
-    this.isSubmitting.set(true);
-    this.http.post<unknown>(COMMISSION_BATCH_SUBMIT_URL, { batch_ids: batchIds }).subscribe({
+    this.isPosting.set(true);
+    const payload = this.editingDraftId() ? { id: this.editingDraftId()! } : this.payload();
+    this.je.post(payload).subscribe({
       next: (response) => {
-        this.isSubmitting.set(false);
-        if (
-          this.isRecord(response) &&
-          (response['status'] === false || response['success'] === false)
-        ) {
-          this.setNotice(
-            this.valueAsString(response['message']) || 'Commission batches could not be submitted.',
-            true,
-          );
-          return;
-        }
-
-        this.setNotice(
-          this.isRecord(response) && this.valueAsString(response['message'])
-            ? this.valueAsString(response['message'])
-            : `${batchIds.length} batch${batchIds.length === 1 ? '' : 'es'} submitted for approval.`,
-        );
-        this.loadBatches(true);
+        const record = this.asRecord(response);
+        const data = this.asRecord(record?.['data']);
+        const sapNo = data ? String(data['sap_je_number'] || data['document_no'] || '') : '';
+        this.isPosting.set(false);
+        this.setNotice(sapNo ? `SAP Journal Voucher ${sapNo} created.` : 'Posted to SAP.');
+        this.cancelSelection();
+        this.loadClaims();
+        this.loadHistory();
       },
       error: (error: unknown) => {
-        this.isSubmitting.set(false);
-        this.setNotice(
-          this.apiErrorMessage(error, 'Unable to submit batches for approval. Please try again later.'),
-          true,
-        );
+        this.isPosting.set(false);
+        this.setNotice(this.apiErrorMessage(error, 'Unable to post journal voucher.'), true);
       },
     });
   }
 
-  closePeriod(): void {
-    if (
-      this.periodClosed() ||
-      this.isClosingPeriod() ||
-      this.isLoading() ||
-      this.isValidating() ||
-      this.isCalculating() ||
-      this.isSubmitting() ||
-      this.isApproving() ||
-      this.isRejecting() ||
-      this.isTransferring()
-    ) {
-      return;
-    }
-
-    this.isClosingPeriod.set(true);
-    this.setNotice('');
-    this.http.post<unknown>(COMMISSION_PERIOD_CLOSE_URL, { period: this.period }).subscribe({
+  viewDetail(record: CommissionJeRecord): void {
+    this.je.getDetail(record.id).subscribe({
       next: (response) => {
-        this.isClosingPeriod.set(false);
-        if (
-          this.isRecord(response) &&
-          (response['status'] === false || response['success'] === false)
-        ) {
-          this.setNotice(
-            this.valueAsString(response['message']) || 'The commission period could not be closed.',
-            true,
-          );
-          return;
-        }
+        const recordResponse = this.asRecord(response);
+        const data = this.asRecord(recordResponse?.['data']);
+        this.detail.set(data as unknown as CommissionJeRecord);
+      },
+      error: (error: unknown) => this.setNotice(this.apiErrorMessage(error, 'Unable to load journal entry detail.'), true),
+    });
+  }
 
-        this.periodClosed.set(true);
-        this.setNotice(
-          this.isRecord(response) && this.valueAsString(response['message'])
-            ? this.valueAsString(response['message'])
-            : 'Nov 2026 commission period closed.',
-        );
-        this.loadBatches(true);
+  editDraft(record: CommissionJeRecord): void {
+    this.je.getDetail(record.id).subscribe({
+      next: (response) => {
+        const recordResponse = this.asRecord(response);
+        const data = this.asRecord(recordResponse?.['data']);
+        if (!data) return;
+        this.editingDraftId.set(record.id);
+        this.editingDraftDocNo.set(String(data['document_no'] || record.document_no));
+        this.selectedApprovalIds.set(Array.isArray(data['claims']) ? (data['claims'] as CommissionJeClaim[]).map((claim) => claim.approval_id) : []);
+        const header = this.asRecord(data['header']);
+        this.documentDate.set(String(header?.['document_date'] || data['document_date'] || this.today()));
+        this.postingDate.set(String(header?.['posting_date'] || data['posting_date'] || this.today()));
+        this.dueDate.set(String(header?.['due_date'] || data['due_date'] || this.today()));
+        this.journalRemarks.set(String(header?.['remarks'] || data['remarks'] || ''));
+        this.preview.set({
+          can_post: true,
+          is_balanced: true,
+          entry_type: 'journal_voucher',
+          sap_object_type: 28,
+          header: {
+            document_no: this.editingDraftDocNo(),
+            document_date: this.documentDate(),
+            posting_date: this.postingDate(),
+            due_date: this.dueDate(),
+            remarks: this.journalRemarks(),
+            total_debit: Number(data['total_debit'] || 0),
+            total_credit: Number(data['total_credit'] || 0),
+          },
+          lines: Array.isArray(data['lines']) ? data['lines'] as CommissionJePreviewResponse['lines'] : [],
+          claims: Array.isArray(data['claims']) ? data['claims'] as CommissionJeClaim[] : [],
+          validation: { valid: true, sap_checked: true, errors: [], missing_gl_codes: [], missing_cost_centers: [] },
+        });
+        this.activeTab.set('preview');
+      },
+      error: (error: unknown) => this.setNotice(this.apiErrorMessage(error, 'Unable to edit draft.'), true),
+    });
+  }
+
+  async retryRecord(record: CommissionJeRecord): Promise<void> {
+    const result = await Swal.fire({ title: `Retry ${record.document_no}?`, icon: 'question', showCancelButton: true, confirmButtonText: 'Retry Posting' });
+    if (!result.isConfirmed || this.isRetrying()) return;
+    this.isRetrying.set(true);
+    this.je.retry(record.id).subscribe({
+      next: () => {
+        this.isRetrying.set(false);
+        this.setNotice(`${record.document_no} retry submitted.`);
+        this.loadHistory();
+        this.loadClaims();
       },
       error: (error: unknown) => {
-        this.isClosingPeriod.set(false);
-        this.setNotice(
-          this.apiErrorMessage(error, 'Unable to close the commission period. Please try again later.'),
-          true,
-        );
+        this.isRetrying.set(false);
+        this.setNotice(this.apiErrorMessage(error, 'Unable to retry posting.'), true);
       },
     });
   }
 
-  transferToPayroll(): void {
-    if (this.periodClosed()) {
-      this.setNotice('The Nov 2026 commission period is closed.');
-      return;
-    }
-    if (
-      this.isTransferring() ||
-      this.isClosingPeriod() ||
-      this.isCalculating() ||
-      this.isSubmitting() ||
-      this.isValidating() ||
-      this.isApproving() ||
-      this.isRejecting() ||
-      this.isLoading()
-    ) {
-      return;
-    }
-
-    const selectedBatches = this.selectedVisibleBatches();
-    if (!selectedBatches.length) {
-      this.setNotice('Select one or more batches to transfer to payroll.');
-      return;
-    }
-    if (selectedBatches.some((batch) => batch.status !== 'Approved' && batch.status !== 'Calculated')) {
-      this.setNotice('Only approved or calculated batches can be transferred to payroll.');
-      return;
-    }
-
-    const batchIds = selectedBatches.map((batch) => Number(batch.id));
-    if (!batchIds.every((id) => Number.isSafeInteger(id) && id > 0)) {
-      this.setNotice('Payroll transfer could not run because a selected batch has an invalid ID.', true);
-      return;
-    }
-
-    this.setNotice('');
-    this.isTransferring.set(true);
-    this.http.post<unknown>(COMMISSION_TRANSFER_TO_PAYROLL_URL, {
-      period: this.period,
-      batch_ids: batchIds,
-    }).subscribe({
-      next: (response) => {
-        this.isTransferring.set(false);
-        if (
-          this.isRecord(response) &&
-          (response['status'] === false || response['success'] === false)
-        ) {
-          this.setNotice(
-            this.valueAsString(response['message']) || 'Commission batches could not be transferred to payroll.',
-            true,
-          );
-          return;
-        }
-
-        this.setNotice(
-          this.isRecord(response) && this.valueAsString(response['message'])
-            ? this.valueAsString(response['message'])
-            : `${batchIds.length} batch${batchIds.length === 1 ? '' : 'es'} transferred to payroll.`,
-        );
-        this.loadBatches(true);
+  async cancelRecord(record: CommissionJeRecord): Promise<void> {
+    const result = await Swal.fire({
+      title: `Cancel ${record.document_no}?`,
+      input: 'text',
+      inputLabel: 'Remarks (optional)',
+      showCancelButton: true,
+      confirmButtonText: 'Cancel Entry',
+    });
+    if (!result.isConfirmed || this.isCancelling()) return;
+    this.isCancelling.set(true);
+    this.je.cancel(record.id, result.value || undefined).subscribe({
+      next: () => {
+        this.isCancelling.set(false);
+        this.setNotice(`${record.document_no} cancelled.`);
+        this.loadHistory();
+        this.loadClaims();
       },
       error: (error: unknown) => {
-        this.isTransferring.set(false);
-        this.setNotice(
-          this.apiErrorMessage(error, 'Unable to transfer batches to payroll. Please try again later.'),
-          true,
-        );
+        this.isCancelling.set(false);
+        this.setNotice(this.apiErrorMessage(error, 'Unable to cancel journal entry.'), true);
       },
     });
   }
 
-  approveSelectedBatch(): void {
-    const batch = this.selectedBatch();
-    if (
-      !batch ||
-      (batch.status !== 'Submitted' && batch.status !== 'Calculated') ||
-      this.periodClosed()
-    ) {
-      this.setNotice('Select a submitted or calculated batch in an open period to approve it.');
-      return;
-    }
-    if (
-      this.isApproving() ||
-      this.isRejecting() ||
-      this.isCalculating() ||
-      this.isSubmitting() ||
-      this.isValidating() ||
-      this.isClosingPeriod() ||
-      this.isTransferring()
-    ) {
-      return;
-    }
-
-    const batchId = Number(batch.id);
-    if (!Number.isSafeInteger(batchId) || batchId <= 0) {
-      this.setNotice('Batch approval could not run because the selected batch has an invalid ID.', true);
-      return;
-    }
-
-    this.setNotice('');
-    this.isApproving.set(true);
-    this.http.post<unknown>(
-      publicApiUrl(`commission-batch/${batchId}/approve`),
-      { remarks: this.approverComments().trim() },
-    ).subscribe({
-      next: (response) => {
-        this.isApproving.set(false);
-        if (
-          this.isRecord(response) &&
-          (response['status'] === false || response['success'] === false)
-        ) {
-          this.setNotice(
-            this.valueAsString(response['message']) || 'Commission batch could not be approved.',
-            true,
-          );
-          return;
-        }
-
-        this.setNotice(
-          this.isRecord(response) && this.valueAsString(response['message'])
-            ? this.valueAsString(response['message'])
-            : `${batch.code} approved.`,
-        );
-        this.loadBatches(true);
-      },
-      error: (error: unknown) => {
-        this.isApproving.set(false);
-        this.setNotice(
-          this.apiErrorMessage(error, 'Unable to approve the commission batch. Please try again later.'),
-          true,
-        );
-      },
-    });
+  cancelSelection(): void {
+    this.selectedApprovalIds.set([]);
+    this.preview.set(null);
+    this.editingDraftId.set(null);
+    this.editingDraftDocNo.set('');
   }
 
-  rejectSelectedBatch(): void {
-    const batch = this.selectedBatch();
-    if (
-      !batch ||
-      (batch.status !== 'Submitted' && batch.status !== 'Calculated') ||
-      this.periodClosed()
-    ) {
-      this.setNotice('Select a submitted or calculated batch in an open period to reject it.');
-      return;
-    }
-    if (
-      this.isRejecting() ||
-      this.isApproving() ||
-      this.isCalculating() ||
-      this.isSubmitting() ||
-      this.isValidating() ||
-      this.isClosingPeriod() ||
-      this.isTransferring()
-    ) {
-      return;
-    }
-
-    const batchId = Number(batch.id);
-    if (!Number.isSafeInteger(batchId) || batchId <= 0) {
-      this.setNotice('Batch rejection could not run because the selected batch has an invalid ID.', true);
-      return;
-    }
-
-    this.setNotice('');
-    this.isRejecting.set(true);
-    this.http.post<unknown>(
-      publicApiUrl(`commission-batch/${batchId}/reject`),
-      { remarks: this.approverComments().trim() },
-    ).subscribe({
-      next: (response) => {
-        this.isRejecting.set(false);
-        if (
-          this.isRecord(response) &&
-          (response['status'] === false || response['success'] === false)
-        ) {
-          this.setNotice(
-            this.valueAsString(response['message']) || 'Commission batch could not be rejected.',
-            true,
-          );
-          return;
-        }
-
-        this.setNotice(
-          this.isRecord(response) && this.valueAsString(response['message'])
-            ? this.valueAsString(response['message'])
-            : `${batch.code} rejected.`,
-        );
-        this.loadBatches(true);
-      },
-      error: (error: unknown) => {
-        this.isRejecting.set(false);
-        this.setNotice(
-          this.apiErrorMessage(error, 'Unable to reject the commission batch. Please try again later.'),
-          true,
-        );
-      },
-    });
-  }
-
-  formatPkr(amount: number): string {
-    return amount.toLocaleString('en-US');
+  refreshHistoryPage(delta: number): void {
+    const page = Math.min(this.historyLastPage(), Math.max(1, this.historyPage() + delta));
+    this.historyPage.set(page);
+    this.loadHistory();
   }
 
   exportSummary(): void {
-    const rows = this.visibleBatches().map((batch) => [
-      batch.code,
-      batch.employeeCode,
-      batch.employeeName,
-      batch.category,
-      batch.period || this.period,
-      batch.amount,
-      batch.status,
-      batch.sapJeNo,
+    const active = this.activeTab() === 'history' ? this.history().map((record) => [
+      record.document_no, record.sap_je_number || '', record.posting_date || '', record.claims_count || 0,
+      record.lines_count || 0, record.total_debit || 0, record.status,
+    ]) : this.visibleClaims().map((claim) => [
+      claim.claim_no, claim.employee_name || '', claim.branch || '', claim.cost_center || '',
+      claim.commission_type || claim.commission_types?.join(' + ') || '', claim.claimed_amount,
+      claim.posting_state, claim.sap_je_number || claim.document_no || '',
     ]);
-    const csv = [
-      ['Claim No.', 'Employee Code', 'Employee Name', 'Commission Type', 'Commission Period', 'Claimed Amount', 'Status', 'SAP J.E No'],
-      ...rows,
-    ]
-      .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))
-      .join('\r\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'commission-journal-entry-batches.csv';
-    link.click();
+    const header = this.activeTab() === 'history'
+      ? ['Document No', 'SAP JV No', 'Posting Date', 'Claims', 'Lines', 'Total', 'Status']
+      : ['Claim No', 'Employee', 'Branch', 'Cost Center', 'Type', 'Amount', 'Posting State', 'SAP JV No'];
+    const csv = [header, ...active].map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = this.activeTab() === 'history' ? 'commission-je-history.csv' : 'commission-je-claims.csv';
+    anchor.click();
     URL.revokeObjectURL(url);
+  }
+
+  formatPkr(value: number | null | undefined): string {
+    return new Intl.NumberFormat('en-PK', { maximumFractionDigits: 2 }).format(Number(value || 0));
+  }
+
+  payload() {
+    return {
+      approval_ids: this.selectedApprovalIds(),
+      posting_date: this.postingDate() || undefined,
+      document_date: this.documentDate() || undefined,
+      due_date: this.dueDate() || undefined,
+      debit_gl_code: this.debitGlCode() || undefined,
+      credit_gl_code: this.creditGlCode() || undefined,
+      remarks: this.journalRemarks().trim() || undefined,
+    };
+  }
+
+  private syncHeader(header: CommissionJePreviewResponse['header']): void {
+    if (header.document_no) this.editingDraftDocNo.set(header.document_no);
+    if (header.document_date) this.documentDate.set(header.document_date);
+    if (header.posting_date) this.postingDate.set(header.posting_date);
+    if (header.due_date) this.dueDate.set(header.due_date);
+    if (header.remarks) this.journalRemarks.set(header.remarks);
+  }
+
+  private categoryApiValue(): string {
+    const value = this.selectedCategory();
+    if (value === 'Employee Sales') return 'sales';
+    if (value === 'Executive') return 'executive';
+    if (value === 'Production') return 'production';
+    if (value === 'Assembly') return 'assembly';
+    return value.toLowerCase();
+  }
+
+  private today(): string {
+    return new Date().toISOString().slice(0, 10);
   }
 
   private setNotice(message: string, isError = false): void {
@@ -705,115 +418,22 @@ export class MonthlyProcessingComponent implements OnInit {
     this.noticeIsError.set(isError);
   }
 
-  private mapBatchListResponse(response: unknown): {
-    batches: CommissionBatch[];
-    branches: string[];
-    periodClosed: boolean;
-  } | null {
-    if (
-      !this.isRecord(response) ||
-      response['status'] === false ||
-      typeof response['periodClosed'] !== 'boolean' ||
-      !Array.isArray(response['data']) ||
-      !response['data'].every((item: unknown) => this.isRecord(item))
-    ) {
-      return null;
-    }
-
-    const batches = response['data']
-      .map((item: Record<string, unknown>) => this.mapBatch(item))
-      .filter((batch: CommissionBatch | null): batch is CommissionBatch => batch !== null);
-    if (batches.length !== response['data'].length) {
-      return null;
-    }
-
-    return {
-      batches,
-      branches: [...new Set(batches.map((batch) => batch.branch).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b),
-      ),
-      periodClosed: response['periodClosed'],
-    };
-  }
-
-  private mapBatch(item: Record<string, unknown>): CommissionBatch | null {
-    const status = this.valueAsString(item['status']);
-    const duplicateCheck = this.valueAsString(item['duplicate_check']);
-    const documents = this.valueAsNumberOrNull(item['documents_count']);
-    const amount =
-      this.valueAsNumberOrNull(item['claimed_amount']) ??
-      this.valueAsNumberOrNull(item['total_amount']);
-    const id = this.valueAsString(item['id']);
-    const code =
-      this.valueAsString(item['claim_no']) ||
-      this.valueAsString(item['claimNo']) ||
-      this.valueAsString(item['batch_code']);
-    if (
-      !id ||
-      !code ||
-      !this.isBatchStatus(status) ||
-      (duplicateCheck !== 'Passed' && duplicateCheck !== 'Review Required') ||
-      documents === null ||
-      amount === null
-    ) {
-      return null;
-    }
-
-    return {
-      id,
-      code,
-      employeeCode:
-        this.valueAsString(item['employee_code']) ||
-        this.valueAsString(item['employeeCode']),
-      employeeName:
-        this.valueAsString(item['employee_name']) ||
-        this.valueAsString(item['employeeName']),
-      category: this.valueAsString(item['category']),
-      branch: this.valueAsString(item['branch']),
-      documents,
-      amount,
-      period:
-        this.valueAsString(item['commission_period']) ||
-        this.valueAsString(item['commissionPeriod']) ||
-        this.valueAsString(item['period']) ||
-        this.period,
-      status,
-      duplicateCheck,
-      sapJeNo:
-        this.valueAsString(item['sap_je_no']) ||
-        this.valueAsString(item['sapJeNo']) ||
-        this.valueAsString(item['sap_j_e_no']) ||
-        this.valueAsString(item['sap_journal_entry_no']),
-    };
-  }
-
-  private isBatchStatus(value: string): value is BatchStatus {
-    return ['Draft', 'Submitted', 'Calculated', 'Approved', 'Transferred', 'Rejected'].includes(value);
-  }
-
-  private valueAsString(value: unknown): string {
-    return value === null || value === undefined ? '' : String(value);
-  }
-
-  private valueAsNumberOrNull(value: unknown): number | null {
-    if (value === null || value === undefined || value === '') {
-      return null;
-    }
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-
   private apiErrorMessage(error: unknown, fallback: string): string {
-    if (error instanceof HttpErrorResponse && this.isRecord(error.error)) {
-      const message = error.error['message'];
-      if (typeof message === 'string') {
-        return message;
-      }
+    if (error instanceof HttpErrorResponse) {
+      const body = this.asRecord(error.error);
+      const message = body?.['message'];
+      if (typeof message === 'string' && message.trim()) return message;
+      const errors = body?.['errors'];
+      if (Array.isArray(errors) && errors.length) return errors.map((item) => String(item)).join(' ');
     }
     return fallback;
   }
 
+  private asRecord(value: unknown): Record<string, unknown> | null {
+    return this.isRecord(value) ? value : null;
+  }
+
   private isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
+    return typeof value === 'object' && value !== null;
   }
 }

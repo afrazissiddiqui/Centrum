@@ -663,6 +663,149 @@ select:focus-visible,
   cursor: pointer;
 }
 
+.summary-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.summary-pills span {
+  padding: 6px 10px;
+  color: #40526a;
+  background: #edf3fa;
+  border: 1px solid #d2deec;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.cost-center,
+.status-badge--draft,
+.status-badge--posted,
+.status-badge--failed,
+.status-badge--cancelled,
+.status-badge--unposted {
+  display: inline-flex;
+}
+
+.cost-center {
+  margin-left: 5px;
+  padding: 2px 6px;
+  color: #25547f;
+  background: #e8f1fb;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.status-badge--unposted {
+  color: #805008;
+  background: #ffebc8;
+}
+
+.status-badge--posted {
+  color: #14583e;
+  background: #d3f2e3;
+}
+
+.status-badge--failed {
+  color: #8c2828;
+  background: #ffe0df;
+}
+
+.status-badge--cancelled {
+  color: #616d79;
+  background: #e9edf1;
+}
+
+.balance-status--success {
+  color: #14583e;
+  background: #e5f5ee;
+  border-color: #a6d7c2;
+}
+
+.balance-status--error {
+  color: #842029;
+  background: #f8d7da;
+  border-color: #f1aeb5;
+}
+
+.history-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(130px, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #dbe2eb;
+}
+
+.history-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.history-actions button,
+.detail-heading button {
+  min-height: 28px;
+  padding: 0 7px;
+  color: #175b9c;
+  background: #fff;
+  border: 1px solid #b9c8da;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 10px 14px;
+  color: #667488;
+  font-size: 12px;
+}
+
+.detail-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(23, 43, 69, 0.28);
+}
+
+.detail-drawer {
+  width: min(620px, 92vw);
+  height: 100%;
+  padding: 18px;
+  overflow: auto;
+  background: #fff;
+  box-shadow: -4px 0 18px rgba(23, 43, 69, 0.16);
+}
+
+.detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.detail-heading h2 {
+  margin: 0;
+}
+
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.detail-table th,
+.detail-table td {
+  padding: 8px;
+  border: 1px solid #d4dde8;
+  text-align: left;
+}
+
 @media (max-width: 1150px) {
   .filter-panel {
     grid-template-columns: repeat(4, minmax(130px, 1fr));
