@@ -1446,7 +1446,7 @@ export class AddPayrollProcessComponent implements OnInit {
       header: {
         document_name: existingHeader?.documentName || 'Payroll_Processing',
         payrollMonth: this.getSelectedPayrollMonth(),
-        status: existingHeader?.status || 'Pending',
+        status: existingHeader?.status || 'draft',
         branch:
           this.branchOptions.find((option) => option.code === selectedBranch)?.name ||
           selectedBranch ||

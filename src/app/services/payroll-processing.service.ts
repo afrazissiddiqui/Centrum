@@ -145,6 +145,63 @@ export interface PayrollProcessingListRecord {
   ProcessedBy: number;
   ProcessedDate: string;
   EmployeeCount: number;
+  SapJeNumber: string;
+  SapVoucherBatch: string;
+  SapPostedAt: string;
+  SapErrorMessage: string;
+}
+
+export interface PayrollJeLine {
+  line_num: number;
+  gl_code: string;
+  gl_name: string;
+  branch: string | null;
+  cost_center: string | null;
+  debit: number;
+  credit: number;
+  memo: string;
+}
+
+export interface PayrollJePreviewResponse {
+  status: boolean;
+  payroll_id: number;
+  payroll_status: string;
+  entry_type: 'journal_voucher';
+  sap_object_type: string;
+  can_post: boolean;
+  is_balanced: boolean;
+  total_debit: number;
+  total_credit: number;
+  difference: number;
+  posting_date: string;
+  sap_je_number: string | null;
+  sap_voucher_batch: string | null;
+  sap_posted_at: string | null;
+  sap_error_message: string | null;
+  validation: {
+    valid: boolean;
+    sap_checked: boolean;
+    errors: string[];
+    missing_gl_codes: string[];
+    missing_cost_centers: string[];
+  };
+  lines: PayrollJeLine[];
+}
+
+export interface PostPayrollToSapPayload {
+  posting_date?: string;
+  document_date?: string;
+  due_date?: string;
+  remarks?: string;
+}
+
+export interface PostPayrollToSapResponse {
+  status: boolean;
+  message: string;
+  sap_object_type?: string;
+  sap_voucher_batch?: string;
+  sap_je_number?: string;
+  data?: unknown;
 }
 
 export interface PayrollProcessingRecord {
@@ -157,6 +214,8 @@ const PAYROLL_PROCESSING_LIST_URL = publicApiUrl('payroll-processing-list');
 const PAYROLL_PROCESSING_ADD_URL = publicApiUrl('payroll-processing-add');
 const PAYROLL_PROCESSING_DETAIL_URL = publicApiUrl('payroll-processing-detail');
 const PAYROLL_PROCESSING_UPDATE_URL = apiUrl('payroll-processing-update');
+const PAYROLL_PROCESSING_JE_PREVIEW_URL = publicApiUrl('payroll-processing-je-preview');
+const PAYROLL_PROCESSING_POST_SAP_BASE_URL = publicApiUrl('payroll-processing');
 
 @Injectable({
   providedIn: 'root',
@@ -201,6 +260,22 @@ export class PayrollProcessingService {
     return this.http.post(`${PAYROLL_PROCESSING_UPDATE_URL}/${identifier}`, payload);
   }
 
+  fetchPayrollJePreview(id: string | number): Observable<PayrollJePreviewResponse> {
+    const identifier = encodeURIComponent(String(id));
+    return this.http.get<PayrollJePreviewResponse>(`${PAYROLL_PROCESSING_JE_PREVIEW_URL}/${identifier}`);
+  }
+
+  postPayrollToSap(
+    id: string | number,
+    payload: PostPayrollToSapPayload = {},
+  ): Observable<PostPayrollToSapResponse> {
+    const identifier = encodeURIComponent(String(id));
+    return this.http.post<PostPayrollToSapResponse>(
+      `${PAYROLL_PROCESSING_POST_SAP_BASE_URL}/${identifier}/post-to-sap`,
+      payload,
+    );
+  }
+
   private mapDetailResponse(response: unknown): PayrollProcessingRecord {
     const root = this.unwrapRecord(response);
     const headerSource = this.pickNestedRecord(root['header']) ?? root;
@@ -231,6 +306,10 @@ export class PayrollProcessingService {
       EmployeeCount:
         details.length ||
         this.pickNumber(sources, ['employeeCount', 'employee_count', 'EmployeeCount', 'detailsCount', 'details_count']),
+      SapJeNumber: this.pickString(sources, ['sap_je_number', 'sapJeNumber', 'SapJeNumber']),
+      SapVoucherBatch: this.pickString(sources, ['sap_voucher_batch', 'sapVoucherBatch', 'SapVoucherBatch']),
+      SapPostedAt: this.pickString(sources, ['sap_posted_at', 'sapPostedAt', 'SapPostedAt']),
+      SapErrorMessage: this.pickString(sources, ['sap_error_message', 'sapErrorMessage', 'SapErrorMessage']),
     };
   }
 

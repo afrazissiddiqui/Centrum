@@ -84,14 +84,20 @@
             </td>
             <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: left; white-space: nowrap;" (click)="$event.stopPropagation()">
               <button class="update-btn" type="button" (click)="viewRecord(row)" title="View payroll process">View</button>
-              <button *ngIf="canUpdatePayroll" class="update-btn" type="button" (click)="editRecord(row)"
+              <button *ngIf="canUpdatePayroll && !isPosted(row)" class="update-btn" type="button" (click)="editRecord(row)"
                 title="Edit payroll process" style="margin-left:8px;">Edit</button>
               <button class="export-btn" type="button" (click)="exportToExcel(row)" title="Import to Excel" style="margin-left:8px;">Import to Excel</button>
               <button class="update-btn" type="button" (click)="printRecord(row)"
                 title="Print saved payroll lines" style="margin-left:8px;">Print</button>
-              <button class="update-btn" type="button" (click)="openJournalEntryDialog()"
+              <button class="update-btn" type="button" (click)="openJournalEntryDialog(row)"
                 title="View journal entry" style="margin-left:8px;">View J.E</button>
-              <button class="update-btn" type="button" title="Post payroll to SAP" style="margin-left:8px;">Post to SAP</button>
+              <button class="update-btn" type="button" (click)="postToSap(row)"
+                [disabled]="isPosted(row) || postingSapId() === row.Id"
+                [title]="isPosted(row) ? ('Posted: ' + (row.SapJeNumber || 'SAP')) : 'Post payroll Journal Voucher to SAP'"
+                [style.opacity]="isPosted(row) ? '0.7' : '1'"
+                style="margin-left:8px;">
+                {{ isPosted(row) ? (row.SapJeNumber || 'Posted') : (postingSapId() === row.Id ? 'Posting...' : 'Post to SAP') }}
+              </button>
             </td>
           </tr>
         </tbody>
@@ -224,10 +230,46 @@
   <div class="js-detail-modal" *ngIf="showJournalEntryDialog()" role="dialog" aria-modal="true"
     aria-labelledby="journal-entry-modal-title">
     <div class="js-modal-header">
-      <h2 id="journal-entry-modal-title">Journal Entry</h2>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <h2 id="journal-entry-modal-title">
+          Journal Entry<ng-container *ngIf="selectedJeRow() as row"> — Payroll #{{ row.Id }}</ng-container>
+        </h2>
+        <span *ngIf="jePreview()?.sap_je_number as jeNo"
+          style="background: #dcfce7; color: #166534; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;">
+          SAP JV: {{ jeNo }}
+        </span>
+        <span *ngIf="jePreview() && !jePreview()?.sap_je_number"
+          style="background: #fef3c7; color: #92400e; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;">
+          Draft
+        </span>
+      </div>
       <button type="button" class="js-close-modal" (click)="closeJournalEntryDialog()" aria-label="Close">×</button>
     </div>
     <div class="js-modal-body">
+      <div *ngIf="jeError()"
+        style="margin-bottom: 12px; padding: 10px 12px; border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; border-radius: 6px; font-size: 13px;">
+        {{ jeError() }}
+      </div>
+
+      <div *ngIf="!jeLoading() && jePreview()?.validation?.errors?.length"
+        style="margin-bottom: 12px; padding: 10px 12px; border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; border-radius: 6px; font-size: 13px;">
+        <div *ngFor="let err of jePreview()!.validation.errors">{{ err }}</div>
+      </div>
+
+      <div *ngIf="!jeLoading() && jePreview() as preview"
+        style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: 13px;">
+        <div style="color: #475569;">
+          Posting Date: <strong>{{ preview.posting_date || '—' }}</strong>
+          <span *ngIf="preview.sap_je_number"> · Voucher: <strong>{{ preview.sap_je_number }}</strong></span>
+        </div>
+        <span
+          [style.background]="preview.is_balanced ? '#dcfce7' : '#fee2e2'"
+          [style.color]="preview.is_balanced ? '#166534' : '#991b1b'"
+          style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;">
+          {{ preview.is_balanced ? 'Balanced' : ('Unbalanced (Diff: ' + (preview.difference | number:'1.2-2') + ')') }}
+        </span>
+      </div>
+
       <div style="overflow-x: auto;">
         <table style="width: 100%; border-collapse: collapse; min-width: 600px;">
           <thead style="background-color: #f8fafc;">
@@ -241,16 +283,48 @@
             </tr>
           </thead>
           <tbody>
-            <tr>
+            <tr *ngIf="jeLoading()">
+              <td colspan="6" style="border: 1px solid #e2e8f0; padding: 14px; text-align: center; color: #64748b;">
+                Loading journal entry lines...
+              </td>
+            </tr>
+            <tr *ngIf="!jeLoading() && (!jePreview() || jePreview()!.lines.length === 0)">
               <td colspan="6" style="border: 1px solid #e2e8f0; padding: 14px; text-align: center; color: #64748b;">
                 No journal entry lines available.
               </td>
             </tr>
+            <tr *ngFor="let line of (!jeLoading() && jePreview() ? jePreview()!.lines : [])">
+              <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: left;">{{ line.line_num + 1 }}</td>
+              <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: left; font-weight: 600;">{{ line.gl_code }}</td>
+              <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: left;">{{ line.gl_name }}</td>
+              <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: left;">{{ line.cost_center || '—' }}</td>
+              <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: right;">
+                {{ line.debit ? (line.debit | number:'1.2-2') : '—' }}
+              </td>
+              <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: right;">
+                {{ line.credit ? (line.credit | number:'1.2-2') : '—' }}
+              </td>
+            </tr>
           </tbody>
+          <tfoot *ngIf="!jeLoading() && jePreview() && jePreview()!.lines.length > 0" style="background-color: #f8fafc; font-weight: 600;">
+            <tr>
+              <td colspan="4" style="border: 1px solid #e2e8f0; padding: 10px; text-align: right;">Total</td>
+              <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: right;">{{ jePreview()!.total_debit | number:'1.2-2' }}</td>
+              <td style="border: 1px solid #e2e8f0; padding: 10px; text-align: right;">{{ jePreview()!.total_credit | number:'1.2-2' }}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>
     <div class="js-modal-footer">
+      <button *ngIf="selectedJeRow() as row"
+        [hidden]="isPosted(row)"
+        type="button"
+        class="update-btn"
+        [disabled]="!jePreview()?.can_post || postingSapId() === row.Id"
+        (click)="postToSap(row)">
+        {{ postingSapId() === row.Id ? 'Posting...' : 'Post to SAP' }}
+      </button>
       <button type="button" class="btn-secondary" (click)="closeJournalEntryDialog()">Close</button>
     </div>
   </div>

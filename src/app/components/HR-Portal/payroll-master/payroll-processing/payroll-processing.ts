@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { PageToolbarComponent } from '../../../page-toolbar/page-toolbar';
 import { AlertService } from '../../../../services/alert.service';
 import {
+  PayrollJePreviewResponse,
   PayrollProcessingDetailPayload,
   PayrollProcessingListRecord,
   PayrollProcessingRecord,
@@ -227,6 +228,11 @@ export class PayrollProcessingComponent implements OnInit {
   readonly loading = signal(false);
   readonly showViewDialog = signal(false);
   readonly showJournalEntryDialog = signal(false);
+  readonly jeLoading = signal(false);
+  readonly jeError = signal('');
+  readonly jePreview = signal<PayrollJePreviewResponse | null>(null);
+  readonly selectedJeRow = signal<PayrollProcessingListRecord | null>(null);
+  readonly postingSapId = signal<number | null>(null);
   readonly viewLoading = signal(false);
   readonly selectedRecord = signal<PayrollProcessingRecord | null>(null);
   readonly payrollDetailColumns = PAYROLL_DETAIL_COLUMNS;
@@ -246,6 +252,7 @@ export class PayrollProcessingComponent implements OnInit {
     { key: 'Remarks', label: 'Remarks', visible: true },
     { key: 'Currency', label: 'Currency', visible: true },
     { key: 'Status', label: 'Status', visible: true },
+    { key: 'SapJeNumber', label: 'SAP JV No.', visible: true },
     { key: 'Branch', label: 'Employee Scope', visible: true },
     { key: 'ProcessedBy', label: 'Processed By', visible: false },
     { key: 'ProcessedDate', label: 'Processed Date', visible: true },
@@ -327,6 +334,9 @@ export class PayrollProcessingComponent implements OnInit {
     }
     if (key === 'ProcessedDate') {
       return this.formatProcessedDate(row.ProcessedDate);
+    }
+    if (key === 'SapJeNumber') {
+      return row.SapJeNumber || '—';
     }
     return row[key];
   }
@@ -770,12 +780,78 @@ export class PayrollProcessingComponent implements OnInit {
     this.viewLoading.set(false);
   }
 
-  openJournalEntryDialog(): void {
+  isPosted(row: PayrollProcessingListRecord): boolean {
+    return (row.Status ?? '').trim().toLowerCase() === 'posted';
+  }
+
+  openJournalEntryDialog(row: PayrollProcessingListRecord): void {
+    this.selectedJeRow.set(row);
+    this.jePreview.set(null);
+    this.jeError.set('');
+    this.jeLoading.set(true);
     this.showJournalEntryDialog.set(true);
+
+    this.payrollProcessingService.fetchPayrollJePreview(row.Id).subscribe({
+      next: (response) => {
+        this.jePreview.set(response);
+        this.jeLoading.set(false);
+      },
+      error: (error: unknown) => {
+        this.jeError.set(formatApiErrorMessage(error, 'Unable to load journal entry preview.'));
+        this.jeLoading.set(false);
+      },
+    });
   }
 
   closeJournalEntryDialog(): void {
     this.showJournalEntryDialog.set(false);
+    this.selectedJeRow.set(null);
+    this.jePreview.set(null);
+    this.jeError.set('');
+    this.jeLoading.set(false);
+  }
+
+  async postToSap(row: PayrollProcessingListRecord): Promise<void> {
+    if (this.isPosted(row) || this.postingSapId() !== null) {
+      return;
+    }
+
+    const periodLabel = `${this.formatMonth(row.Month)} ${row.Year || ''}`.trim();
+    const confirmed = await this.alertService.confirmWarning(
+      'Post Payroll to SAP',
+      `Post Payroll #${row.Id} (${row.Branch}${periodLabel ? ' · ' + periodLabel : ''}) as a Journal Voucher in SAP B1?`,
+      'Post to SAP',
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    this.postingSapId.set(row.Id);
+    this.payrollProcessingService.postPayrollToSap(row.Id).subscribe({
+      next: (response) => {
+        this.postingSapId.set(null);
+        const message =
+          response?.message ||
+          `Payroll #${row.Id} posted to SAP${response?.sap_je_number ? ' (' + response.sap_je_number + ')' : ''}.`;
+        this.alertService.success('Posted to SAP', message);
+        this.loadRecords();
+
+        if (this.showJournalEntryDialog() && this.selectedJeRow()?.Id === row.Id) {
+          this.openJournalEntryDialog({
+            ...row,
+            Status: 'posted',
+            SapJeNumber: response?.sap_je_number || row.SapJeNumber,
+          });
+        }
+      },
+      error: (error: unknown) => {
+        this.postingSapId.set(null);
+        void this.alertService.error(
+          'SAP Posting Failed',
+          formatApiErrorMessage(error, 'Failed to post payroll Journal Voucher to SAP.'),
+        );
+      },
+    });
   }
 
   toggleSidebar(): void {
