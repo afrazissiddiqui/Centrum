@@ -115,19 +115,21 @@
                   (change)="toggleAllVisible($event)"
                 />
               </th>
-              <th>Batch ID</th>
+              <th>Claim No.</th>
+              <th>Employee Code</th>
+              <th>Employee Name</th>
               <th>Commission Type</th>
-              <th>Branch</th>
-              <th class="numeric-cell">Documents</th>
-              <th class="numeric-cell">Amount (PKR)</th>
+              <th>Commission Period</th>
+              <th class="numeric-cell">Claimed Amount</th>
               <th>Status</th>
+              <th>SAP J.E No</th>
             </tr>
           </thead>
           <tbody>
             @if (isLoading()) {
-              <tr><td colspan="7" class="empty-state">Loading commission batches...</td></tr>
+              <tr><td colspan="9" class="empty-state">Loading commission batches...</td></tr>
             } @else if (loadError()) {
-              <tr><td colspan="7" class="empty-state">The commission batch list is unavailable.</td></tr>
+              <tr><td colspan="9" class="empty-state">The commission batch list is unavailable.</td></tr>
             } @else {
               @for (batch of visibleBatches(); track batch.id) {
                 <tr
@@ -147,27 +149,31 @@
                     />
                   </td>
                   <td class="batch-id">{{ batch.code }}</td>
+                  <td>{{ batch.employeeCode || '—' }}</td>
+                  <td>{{ batch.employeeName || '—' }}</td>
                   <td>{{ batch.category || '—' }}</td>
-                  <td>{{ batch.branch || '—' }}</td>
-                  <td class="numeric-cell">{{ batch.documents }}</td>
+                  <td>{{ batch.period || period }}</td>
                   <td class="numeric-cell amount-cell">{{ formatPkr(batch.amount) }}</td>
                   <td>
                     <span class="status-badge" [ngClass]="'status-badge--' + batch.status.toLowerCase()">
                       {{ batch.status }}
                     </span>
                   </td>
+                  <td>{{ batch.sapJeNo || '—' }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="7" class="empty-state">No commission batches match these filters.</td></tr>
+                <tr><td colspan="9" class="empty-state">No commission batches match these filters.</td></tr>
               }
             }
           </tbody>
           <tfoot>
             <tr>
               <td></td>
-              <th colspan="3">Selected batches: {{ selectedVisibleBatches().length }}</th>
-              <td class="numeric-cell">{{ selectedVisibleDocumentCount() }}</td>
+              <th colspan="4">Selected batches: {{ selectedVisibleBatches().length }}</th>
+              <td></td>
               <td class="numeric-cell amount-cell">{{ formatPkr(selectedAmount()) }}</td>
+              <td></td>
+              <td></td>
               <td></td>
             </tr>
           </tfoot>

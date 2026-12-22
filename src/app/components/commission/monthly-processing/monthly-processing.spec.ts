@@ -8,12 +8,16 @@ function createBatch(status: 'Submitted' | 'Draft' | 'Calculated' | 'Rejected' |
   return {
     id: '5',
     code: 'COM-2611-DHA-01',
+    employeeCode: '',
+    employeeName: '',
     category: 'Employee Sales',
     branch: 'DHA',
     documents: 10,
     amount: 25000,
+    period: '2026-11',
     status,
     duplicateCheck: 'Passed' as const,
+    sapJeNo: '',
   };
 }
 

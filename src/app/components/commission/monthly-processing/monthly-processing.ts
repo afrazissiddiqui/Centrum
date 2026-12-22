@@ -11,12 +11,16 @@ type JournalEntryTab = 'claims' | 'preview' | 'history';
 interface CommissionBatch {
   id: string;
   code: string;
+  employeeCode: string;
+  employeeName: string;
   category: string;
   branch: string;
   documents: number;
   amount: number;
+  period: string;
   status: BatchStatus;
   duplicateCheck: DuplicateCheck;
+  sapJeNo: string;
 }
 
 const COMMISSION_BATCH_PERIOD = '2026-11';
@@ -674,14 +678,16 @@ export class MonthlyProcessingComponent implements OnInit {
   exportSummary(): void {
     const rows = this.visibleBatches().map((batch) => [
       batch.code,
+      batch.employeeCode,
+      batch.employeeName,
       batch.category,
-      batch.branch,
-      batch.documents,
+      batch.period || this.period,
       batch.amount,
       batch.status,
+      batch.sapJeNo,
     ]);
     const csv = [
-      ['Batch ID', 'Category', 'Branch', 'Docs', 'PKR', 'Status'],
+      ['Claim No.', 'Employee Code', 'Employee Name', 'Commission Type', 'Commission Period', 'Claimed Amount', 'Status', 'SAP J.E No'],
       ...rows,
     ]
       .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))
@@ -734,9 +740,14 @@ export class MonthlyProcessingComponent implements OnInit {
     const status = this.valueAsString(item['status']);
     const duplicateCheck = this.valueAsString(item['duplicate_check']);
     const documents = this.valueAsNumberOrNull(item['documents_count']);
-    const amount = this.valueAsNumberOrNull(item['total_amount']);
+    const amount =
+      this.valueAsNumberOrNull(item['claimed_amount']) ??
+      this.valueAsNumberOrNull(item['total_amount']);
     const id = this.valueAsString(item['id']);
-    const code = this.valueAsString(item['batch_code']);
+    const code =
+      this.valueAsString(item['claim_no']) ||
+      this.valueAsString(item['claimNo']) ||
+      this.valueAsString(item['batch_code']);
     if (
       !id ||
       !code ||
@@ -751,12 +762,28 @@ export class MonthlyProcessingComponent implements OnInit {
     return {
       id,
       code,
+      employeeCode:
+        this.valueAsString(item['employee_code']) ||
+        this.valueAsString(item['employeeCode']),
+      employeeName:
+        this.valueAsString(item['employee_name']) ||
+        this.valueAsString(item['employeeName']),
       category: this.valueAsString(item['category']),
       branch: this.valueAsString(item['branch']),
       documents,
       amount,
+      period:
+        this.valueAsString(item['commission_period']) ||
+        this.valueAsString(item['commissionPeriod']) ||
+        this.valueAsString(item['period']) ||
+        this.period,
       status,
       duplicateCheck,
+      sapJeNo:
+        this.valueAsString(item['sap_je_no']) ||
+        this.valueAsString(item['sapJeNo']) ||
+        this.valueAsString(item['sap_j_e_no']) ||
+        this.valueAsString(item['sap_journal_entry_no']),
     };
   }
 
