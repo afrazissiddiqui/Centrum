@@ -89,8 +89,8 @@
               <button class="export-btn" type="button" (click)="exportToExcel(row)" title="Import to Excel" style="margin-left:8px;">Import to Excel</button>
               <button class="update-btn" type="button" (click)="printRecord(row)"
                 title="Print saved payroll lines" style="margin-left:8px;">Print</button>
-              <button class="update-btn" type="button" (click)="saveAsPdf(row)"
-                title="Save payroll lines as PDF" style="margin-left:8px;">Save as PDF</button>
+              <button class="update-btn" type="button" (click)="openJournalEntryDialog()"
+                title="View journal entry" style="margin-left:8px;">View J.E</button>
             </td>
           </tr>
         </tbody>
@@ -216,6 +216,41 @@
     </div>
     <div class="js-modal-footer">
       <button type="button" class="btn-secondary" (click)="closeViewDialog()">Close</button>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" *ngIf="showJournalEntryDialog()" (click)="closeJournalEntryDialog()"></div>
+  <div class="js-detail-modal" *ngIf="showJournalEntryDialog()" role="dialog" aria-modal="true"
+    aria-labelledby="journal-entry-modal-title">
+    <div class="js-modal-header">
+      <h2 id="journal-entry-modal-title">Journal Entry</h2>
+      <button type="button" class="js-close-modal" (click)="closeJournalEntryDialog()" aria-label="Close">×</button>
+    </div>
+    <div class="js-modal-body">
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; min-width: 600px;">
+          <thead style="background-color: #f8fafc;">
+            <tr>
+              <th style="border: 1px solid #e2e8f0; padding: 10px; text-align: left;">#</th>
+              <th style="border: 1px solid #e2e8f0; padding: 10px; text-align: left;">G/L Code</th>
+              <th style="border: 1px solid #e2e8f0; padding: 10px; text-align: left;">G/L Name</th>
+              <th style="border: 1px solid #e2e8f0; padding: 10px; text-align: left;">Cost Center</th>
+              <th style="border: 1px solid #e2e8f0; padding: 10px; text-align: right;">Debit(pkr)</th>
+              <th style="border: 1px solid #e2e8f0; padding: 10px; text-align: right;">Credit(pkr)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td colspan="6" style="border: 1px solid #e2e8f0; padding: 14px; text-align: center; color: #64748b;">
+                No journal entry lines available.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="js-modal-footer">
+      <button type="button" class="btn-secondary" (click)="closeJournalEntryDialog()">Close</button>
     </div>
   </div>
 </div>

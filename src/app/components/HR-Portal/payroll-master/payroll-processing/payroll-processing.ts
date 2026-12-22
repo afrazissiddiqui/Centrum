@@ -226,6 +226,7 @@ export class PayrollProcessingComponent implements OnInit {
 
   readonly loading = signal(false);
   readonly showViewDialog = signal(false);
+  readonly showJournalEntryDialog = signal(false);
   readonly viewLoading = signal(false);
   readonly selectedRecord = signal<PayrollProcessingRecord | null>(null);
   readonly payrollDetailColumns = PAYROLL_DETAIL_COLUMNS;
@@ -436,10 +437,6 @@ export class PayrollProcessingComponent implements OnInit {
 
   printRecord(record: PayrollProcessingListRecord): void {
     this.openPayrollPrintView(record, 'Print');
-  }
-
-  saveAsPdf(record: PayrollProcessingListRecord): void {
-    this.openPayrollPrintView(record, 'Save as PDF');
   }
 
   private openPayrollPrintView(record: PayrollProcessingListRecord, action: string): void {
@@ -771,6 +768,14 @@ export class PayrollProcessingComponent implements OnInit {
     this.showViewDialog.set(false);
     this.selectedRecord.set(null);
     this.viewLoading.set(false);
+  }
+
+  openJournalEntryDialog(): void {
+    this.showJournalEntryDialog.set(true);
+  }
+
+  closeJournalEntryDialog(): void {
+    this.showJournalEntryDialog.set(false);
   }
 
   toggleSidebar(): void {
