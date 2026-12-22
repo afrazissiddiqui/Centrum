@@ -118,7 +118,6 @@ export const LOAN_ADVANCE_TABLE_FILTER: TableFilterConfig = {
   title: 'Filter loan / advance requests',
   fields: [
     { type: 'select', key: 'department', label: 'Department', fieldKey: 'Department' },
-    { type: 'select', key: 'requestType', label: 'Request type', fieldKey: 'RequestType' },
     { type: 'select', key: 'status', label: 'Status', fieldKey: 'Status' },
     { type: 'select', key: 'employeeNature', label: 'Employee nature', fieldKey: 'EmployeeNature' },
     { type: 'select', key: 'employmentType', label: 'Employment type', fieldKey: 'EmploymentType' },

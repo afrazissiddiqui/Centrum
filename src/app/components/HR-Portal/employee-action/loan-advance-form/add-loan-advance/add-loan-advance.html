@@ -27,18 +27,18 @@
         <div class="scd-form-hero__steps">
           <span
             class="scd-step-chip scd-step-chip--active"
-            [class.scd-step-chip--ready]="headerEmployeeID().trim() && requestType().trim()"
+            [class.scd-step-chip--ready]="headerEmployeeID().trim()"
           >
             <span class="scd-step-chip__num">1</span>
             Header Info
           </span>
           <span class="scd-step-chip__connector" aria-hidden="true"></span>
-          <span class="scd-step-chip" [class.scd-step-chip--active]="isLoanRequest()">
+          <span class="scd-step-chip" [class.scd-step-chip--active]="loanAmountRequested().trim()">
             <span class="scd-step-chip__num">2</span>
             Loan Detail
           </span>
           <span class="scd-step-chip__connector" aria-hidden="true"></span>
-          <span class="scd-step-chip" [class.scd-step-chip--active]="isAdvanceRequest()">
+          <span class="scd-step-chip" [class.scd-step-chip--active]="newAdvanceAmountRequested().trim()">
             <span class="scd-step-chip__num">3</span>
             Advance Detail
           </span>
@@ -61,7 +61,6 @@
           Header information
         </li>
         <li
-          *ngIf="isLoanRequest()"
           class="cjr-section-nav-item"
           [class.cjr-section-nav-item--active]="activeSection() === 'loan-detail-section'"
           (click)="scrollToSection('loan-detail-section')"
@@ -69,7 +68,6 @@
           Loan detail
         </li>
         <li
-          *ngIf="isAdvanceRequest()"
           class="cjr-section-nav-item"
           [class.cjr-section-nav-item--active]="activeSection() === 'advance-detail-section'"
           (click)="scrollToSection('advance-detail-section')"
@@ -110,15 +108,6 @@
             <div class="cjr-row">
               <label>Request Date:</label>
               <input type="text" [value]="requestDate()" readonly />
-            </div>
-            <div class="cjr-row">
-              <label class="cjr-label-required">Request Type:</label>
-              <select [ngModel]="requestType()" (ngModelChange)="onRequestTypeChange($event)">
-                <option value="">Select Type</option>
-                @for (type of requestTypeOptions(); track type) {
-                  <option [value]="type">{{ type }}</option>
-                }
-              </select>
             </div>
           </div>
 
@@ -242,7 +231,7 @@
         </div>
       </section>
 
-      <section *ngIf="isLoanRequest()" class="mad-form-panel" id="loan-detail-section">
+      <section class="mad-form-panel" id="loan-detail-section">
         <div class="mad-form-panel__heading">
           <span class="mad-form-panel__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -261,7 +250,7 @@
         <div class="cjr-personal-grid">
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isLoanRequest()">Existing Loan (Yes/No):</label>
+              <label>Existing Loan (Yes/No):</label>
               <select
                 [ngModel]="existingLoan()"
                 (ngModelChange)="existingLoan.set($event)"
@@ -361,7 +350,7 @@
         <div class="cjr-personal-grid">
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isLoanRequest()">Purpose:</label>
+              <label>Purpose:</label>
               <input
                 type="text"
                 [ngModel]="newLoanPurpose()"
@@ -371,7 +360,7 @@
             </div>
             <!-- start month -->
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isLoanRequest()">Loan Start Month:</label>
+              <label>Loan Start Month:</label>
               <input
                 type="month"
                 [ngModel]="loanStartMonth()"
@@ -383,7 +372,7 @@
           </div>
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isLoanRequest()">Loan Amount Requested:</label>
+              <label>Loan Amount Requested:</label>
               <input
                 type="text"
                 [ngModel]="loanAmountRequested()"
@@ -404,7 +393,7 @@
           </div>
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isLoanRequest()">Installment Amount:</label>
+              <label>Installment Amount:</label>
               <input type="text" [value]="installmentAmount()" readonly />
             </div>
             <div class="cjr-row">
@@ -414,7 +403,7 @@
           </div>
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isLoanRequest()">No of Installments:</label>
+              <label>No of Installments:</label>
               <input type="text" [value]="noOfInstallments()" readonly />
             </div>
             <div class="cjr-row">
@@ -435,7 +424,7 @@
         </div>
       </section>
 
-      <section *ngIf="isAdvanceRequest()" class="mad-form-panel" id="advance-detail-section">
+      <section class="mad-form-panel" id="advance-detail-section">
         <div class="mad-form-panel__heading">
           <span class="mad-form-panel__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -454,7 +443,7 @@
         <div class="cjr-personal-grid">
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isAdvanceRequest()">Exiting Advance (Yes/No)</label>
+              <label>Exiting Advance (Yes/No)</label>
               <select
                 [ngModel]="existingAdvance()"
                 (ngModelChange)="existingAdvance.set($event)"
@@ -543,7 +532,7 @@
         <div class="cjr-personal-grid">
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isAdvanceRequest()">Purpose</label>
+              <label>Purpose</label>
               <input
                 type="text"
                 [ngModel]="newAdvancePurpose()"
@@ -560,7 +549,7 @@
           </div>
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label [class.cjr-label-required]="isAdvanceRequest()">Advance Amount Requested</label>
+              <label>Advance Amount Requested</label>
               <input
                 type="text"
                 [ngModel]="newAdvanceAmountRequested()"

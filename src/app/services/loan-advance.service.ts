@@ -9,8 +9,6 @@ export interface LoanAdvanceHeaderInfo {
   documentNo: string;
   employeeNature: string;
   department: string;
-  requestType: string;
-  expenseType: string;
   employeeID: string;
   employmentType: string;
   designation: string;
@@ -102,7 +100,6 @@ export interface LoanAdvanceRecord {
   EmployeeID: string;
   EmployeeName: string;
   Department: string;
-  RequestType: string;
   RequestDate: string;
   Status: string;
   EmployeeNature: string;
@@ -335,8 +332,6 @@ export class LoanAdvanceService {
         documentNo: pick(header.documentNo, record.DocumentNo),
         employeeNature: pick(header.employeeNature, record.EmployeeNature),
         department: pick(header.department, record.Department),
-        requestType: pick(header.requestType, record.RequestType),
-        expenseType: pick(header.expenseType, header.requestType, record.RequestType),
         employeeID: pick(header.employeeID, record.EmployeeID),
         employmentType: pick(header.employmentType, record.EmploymentType),
         designation: pick(header.designation, record.Designation),
@@ -431,7 +426,6 @@ export class LoanAdvanceService {
     return Boolean(
       this.pickDisplayValue(header?.documentNo, record.DocumentNo) ||
         this.pickDisplayValue(header?.employeeID, record.EmployeeID) ||
-        this.pickDisplayValue(header?.requestType, record.RequestType) ||
         this.pickDisplayValue(loanDetail?.newLoanRequest?.loanAmountRequested, record.LoanAmountRequested) ||
         this.pickDisplayValue(
           advanceDetail?.newAdvanceRequest?.advanceAmountRequested,
@@ -728,22 +722,6 @@ export class LoanAdvanceService {
       documentNo: this.pickString([item], ['documentNo', 'document_no', 'DocumentNo']),
       employeeNature: this.pickString([item], ['employeeNature', 'employee_nature', 'EmployeeNature']),
       department: this.pickString([item], ['department', 'Department']),
-      requestType: this.pickString([item], [
-        'requestType',
-        'request_type',
-        'RequestType',
-        'expenseType',
-        'expense_type',
-        'ExpenseType',
-      ]),
-      expenseType: this.pickString([item], [
-        'expenseType',
-        'expense_type',
-        'ExpenseType',
-        'requestType',
-        'request_type',
-        'RequestType',
-      ]),
       employeeID: this.pickString([item], ['employeeID', 'employee_id', 'employeeId', 'EmployeeID']),
       employmentType: this.pickString([item], ['employmentType', 'employment_type', 'EmploymentType']),
       designation: this.pickString([item], ['designation', 'Designation']),
@@ -1002,22 +980,6 @@ export class LoanAdvanceService {
       documentNo: this.pickString(sources, ['documentNo', 'document_no', 'DocumentNo']),
       employeeNature: this.pickString(sources, ['employeeNature', 'employee_nature', 'EmployeeNature']),
       department: this.pickString(sources, ['department', 'Department']),
-      requestType: this.pickString(sources, [
-        'requestType',
-        'request_type',
-        'RequestType',
-        'expenseType',
-        'expense_type',
-        'ExpenseType',
-      ]),
-      expenseType: this.pickString(sources, [
-        'expenseType',
-        'expense_type',
-        'ExpenseType',
-        'requestType',
-        'request_type',
-        'RequestType',
-      ]),
       employeeID: this.pickString(sources, ['employeeID', 'employee_id', 'employeeId', 'EmployeeID']),
       employmentType: this.pickString(sources, ['employmentType', 'employment_type', 'EmploymentType']),
       designation: this.pickString(sources, ['designation', 'Designation']),
@@ -1230,7 +1192,6 @@ export class LoanAdvanceService {
       EmployeeID: headerInfo.employeeID || '—',
       EmployeeName: headerInfo.employeeName || '—',
       Department: headerInfo.department || '—',
-      RequestType: headerInfo.requestType || '—',
       RequestDate: headerInfo.requestDate || '—',
       Status: headerInfo.status || '—',
       EmployeeNature: headerInfo.employeeNature || '—',

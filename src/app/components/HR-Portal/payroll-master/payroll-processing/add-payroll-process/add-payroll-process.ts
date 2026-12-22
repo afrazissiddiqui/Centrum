@@ -2102,12 +2102,28 @@ export class AddPayrollProcessComponent implements OnInit {
     return [...this.loanAdvanceService.loans()]
       .sort((left, right) => right.Id - left.Id)
       .find((record) => {
-        const requestType = this.resolveLoanRequestType(record);
-        const matchesRequestType = salaryAdvance
-          ? requestType === 'salary advance' || requestType === 'salary_advance' || requestType === 'advance'
-          : requestType === 'loan';
+        const hasRelevantDetails = salaryAdvance
+          ? this.isYesFlag(record.AdvanceDetail.existingAdvance) ||
+            [
+              record.AdvanceDetail.advanceAmount,
+              record.AdvanceDetail.advanceAmountToBeDeductedThisMonth,
+              record.AdvanceDetail.newAdvanceRequest.advanceAmountRequested,
+              record.AdvanceAmountRequested,
+            ].some((value) => this.hasMeaningfulLoanAdvanceValue(value))
+          : this.isYesFlag(record.LoanDetail.existingLoan) ||
+            [
+              record.LoanDetail.loanAmount,
+              record.LoanDetail.loanAmountDeductedTillNow,
+              record.LoanDetail.newLoanRequest.loanAmountRequested,
+              record.LoanDetail.newLoanRequest.installmentAmount,
+              record.LoanAmountRequested,
+              record.LoanInstallmentAmount,
+              record.RepaymentSchedule.loanAmount,
+              record.RepaymentSchedule.installmentAmount,
+              record.RepaymentSchedule.deductionAmount,
+            ].some((value) => this.hasMeaningfulLoanAdvanceValue(value));
 
-        if (!matchesRequestType) {
+        if (!hasRelevantDetails) {
           return false;
         }
 
@@ -2130,8 +2146,9 @@ export class AddPayrollProcessComponent implements OnInit {
       });
   }
 
-  private resolveLoanRequestType(record: LoanAdvanceRecord): string {
-    return (record.RequestType || record.HeaderInfo.requestType || '').trim().toLowerCase();
+  private hasMeaningfulLoanAdvanceValue(value: string | undefined): boolean {
+    const normalized = (value ?? '').trim().toLowerCase();
+    return Boolean(normalized && normalized !== '—' && normalized !== 'null' && normalized !== 'undefined');
   }
 
   private getSelectedPayrollMonth(): string {

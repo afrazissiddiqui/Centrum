@@ -53,7 +53,6 @@ const GL_ACCOUNT_DETERMINATION_DELETE_URL = apiUrl('gl-account-determination-del
 const INVENTORY_ACCOUNTS_URL = apiUrl('inventory_accounts');
 const COST_CENTER_TYPES_URL = apiUrl('cost_center_types');
 const EXPENSE_REIMBURSEMENT_FORM_VALUE = 6;
-const LOAN_ADVANCE_FORM_VALUE = 7;
 
 @Injectable({
   providedIn: 'root',
@@ -129,21 +128,6 @@ export class GlAccountDeterminationService {
           new Set(
             records
               .filter((record) => this.isExpenseReimbursementRecord(record))
-              .map((record) => record.Type.trim())
-              .filter((type) => type),
-          ),
-        ),
-      ),
-    );
-  }
-
-  fetchLoanAdvanceRequestTypeOptions(): Observable<string[]> {
-    return this.fetchGlAccountDeterminations().pipe(
-      map((records) =>
-        Array.from(
-          new Set(
-            records
-              .filter((record) => this.isFormRecord(record, LOAN_ADVANCE_FORM_VALUE, 'loan/advance form'))
               .map((record) => record.Type.trim())
               .filter((type) => type),
           ),

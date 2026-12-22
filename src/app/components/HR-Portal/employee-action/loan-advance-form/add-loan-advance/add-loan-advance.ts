@@ -13,7 +13,6 @@ import { finalize } from 'rxjs';
 import { AlertService } from '../../../../../services/alert.service';
 import { LoanAdvanceRecord, LoanAdvancePayload, LoanAdvanceService } from '../../../../../services/loan-advance.service';
 import { ApplicationFormService, ApplicationFormRecord } from '../../../../../services/application-form.service';
-import { GlAccountDeterminationService } from '../../../../../services/gl-account-determination.service';
 import { formatApiErrorMessage } from '../../../../../utils/api-error.util';
 import { formatApiToDateSlash, formatDateForInput, formatDateSlashToApi } from '../../../../../utils/date-format.util';
 import {
@@ -64,7 +63,6 @@ export class AddLoanAdvanceComponent implements OnInit {
     private readonly alertService: AlertService,
     private readonly loanAdvanceService: LoanAdvanceService,
     private readonly applicationFormService: ApplicationFormService,
-    private readonly glAccountDeterminationService: GlAccountDeterminationService,
     private readonly cdr: ChangeDetectorRef,
   ) {}
 
@@ -92,8 +90,6 @@ export class AddLoanAdvanceComponent implements OnInit {
   protected readonly jobTitle = signal('');
   protected readonly employeeCategory = signal('');
   protected readonly reportingManager = signal('');
-  protected readonly requestType = signal('');
-  protected readonly requestTypeOptions = signal<string[]>([]);
   protected readonly requestDate = signal(this.getTodayDateDisplay());
   protected readonly status = signal('');
   protected readonly joiningDate = signal('');
@@ -176,31 +172,16 @@ export class AddLoanAdvanceComponent implements OnInit {
     });
   });
 
-  protected readonly isLoanRequest = computed(() => /\bloans?\b/i.test(this.requestType()));
-  protected readonly isAdvanceRequest = computed(() => /\badvances?\b/i.test(this.requestType()));
   protected readonly hasExistingLoanDetails = signal(false);
   protected readonly hasExistingAdvanceDetails = signal(false);
   protected readonly isEditing = signal(false);
-  protected readonly existingLoanFieldsLocked = computed(() => !this.isEditing() && this.isLoanRequest());
+  protected readonly existingLoanFieldsLocked = computed(() => !this.isEditing() && this.hasExistingLoanDetails());
   protected readonly newLoanRequestLocked = computed(() => !this.isEditing() && this.hasExistingLoanDetails());
-  protected readonly existingAdvanceFieldsLocked = computed(() => !this.isEditing() && this.isAdvanceRequest());
+  protected readonly existingAdvanceFieldsLocked = computed(() => !this.isEditing() && this.hasExistingAdvanceDetails());
   protected readonly newAdvanceRequestLocked = computed(() => !this.isEditing() && this.hasExistingAdvanceDetails());
   protected readonly saving = signal(false);
 
   ngOnInit(): void {
-    this.glAccountDeterminationService.fetchLoanAdvanceRequestTypeOptions().subscribe({
-      next: (options) => {
-        this.requestTypeOptions.set(options);
-        this.cdr.markForCheck();
-      },
-      error: (error: unknown) => {
-        void this.alertService.error(
-          'Load Failed',
-          formatApiErrorMessage(error, 'Failed to load loan/advance request types.'),
-        );
-      },
-    });
-
     this.applicationFormService.fetchEmployeeProfiles().subscribe({
       next: () => {
         this.employeeOptions.set(this.buildEmployeeOptions());
@@ -275,15 +256,6 @@ export class AddLoanAdvanceComponent implements OnInit {
         );
       },
     });
-  }
-
-  protected onRequestTypeChange(type: string): void {
-    this.requestType.set(type);
-    if (this.editingId) {
-      return;
-    }
-    this.refreshExistingDetailsForEmployee();
-    this.cdr.markForCheck();
   }
 
   protected back(): void {
@@ -474,30 +446,8 @@ export class AddLoanAdvanceComponent implements OnInit {
       return;
     }
 
-    if (this.isLoanRequest()) {
-      this.clearAdvanceDetailState();
-      this.populateExistingLoanDetails(code, name);
-      return;
-    }
-
-    if (this.isAdvanceRequest()) {
-      this.clearLoanDetailState();
-      this.populateExistingAdvanceDetails(code, name);
-    }
-  }
-
-  private clearLoanDetailState(): void {
-    this.hasExistingLoanDetails.set(false);
-    this.resetExistingLoanFields();
-    this.resetNewLoanRequestFields();
-    this.existingLoan.set('');
-  }
-
-  private clearAdvanceDetailState(): void {
-    this.hasExistingAdvanceDetails.set(false);
-    this.resetExistingAdvanceFields();
-    this.resetNewAdvanceRequestFields();
-    this.existingAdvance.set('');
+    this.populateExistingLoanDetails(code, name);
+    this.populateExistingAdvanceDetails(code, name);
   }
 
   private resetNewLoanRequestFields(): void {
@@ -516,7 +466,6 @@ export class AddLoanAdvanceComponent implements OnInit {
 
   private populateFromRecord(record: LoanAdvanceRecord): void {
     this.documentNo.set(this.pickRecordValue(record.HeaderInfo.documentNo, record.DocumentNo));
-    this.requestType.set(this.pickRecordValue(record.HeaderInfo.requestType, record.RequestType));
     this.headerEmployeeID.set(this.pickRecordValue(record.HeaderInfo.employeeID, record.EmployeeID));
     this.headerEmployeeName.set(this.pickRecordValue(record.HeaderInfo.employeeName, record.EmployeeName));
     this.department.set(this.pickRecordValue(record.HeaderInfo.department, record.Department));
@@ -879,10 +828,6 @@ export class AddLoanAdvanceComponent implements OnInit {
     return [...this.loanAdvanceService.loans()]
       .sort((left, right) => right.Id - left.Id)
       .find((record) => {
-        if (record.RequestType !== 'Loan') {
-          return false;
-        }
-
         const matchesEmployee =
           (normalizedCode && record.EmployeeID.trim().toLowerCase() === normalizedCode) ||
           (!normalizedCode &&
@@ -915,10 +860,6 @@ export class AddLoanAdvanceComponent implements OnInit {
     return [...this.loanAdvanceService.loans()]
       .sort((left, right) => right.Id - left.Id)
       .find((record) => {
-        if (!this.isSalaryAdvanceRequest(record)) {
-          return false;
-        }
-
         const matchesEmployee =
           (normalizedCode && record.EmployeeID.trim().toLowerCase() === normalizedCode) ||
           (!normalizedCode &&
@@ -944,11 +885,6 @@ export class AddLoanAdvanceComponent implements OnInit {
             (newAdvanceRequest.advanceAmountEligible || '').trim(),
         );
       });
-  }
-
-  private isSalaryAdvanceRequest(record: LoanAdvanceRecord): boolean {
-    const requestType = this.pickRecordValue(record.HeaderInfo.requestType, record.RequestType).toLowerCase();
-    return requestType === 'salary advance' || requestType === 'salary_advance' || requestType === 'advance';
   }
 
   private resetExistingLoanFields(): void {
@@ -1005,8 +941,6 @@ export class AddLoanAdvanceComponent implements OnInit {
     const payload: LoanAdvancePayload = {
       headerInfo: {
         documentNo: this.documentNo(),
-        requestType: this.requestType(),
-        expenseType: this.requestType(),
         employeeID: this.headerEmployeeID(),
         employeeName: this.headerEmployeeName(),
         department: this.department(),
