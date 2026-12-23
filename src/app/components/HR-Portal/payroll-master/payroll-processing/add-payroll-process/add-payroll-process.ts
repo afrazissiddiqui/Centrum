@@ -1857,6 +1857,9 @@ export class AddPayrollProcessComponent implements OnInit {
       record.EmployeeCode,
       grossSalary,
     );
+    const loanAdjustment = this.resolvePayrollLoanAdjustment(employeeCode, employeeName);
+    const advanceDeduction = this.resolvePayrollAdvanceDeduction(employeeCode, employeeName);
+    const originalLoanAdvanceAmount = this.resolvePayrollOriginalAmount(employeeCode, employeeName);
 
     return this.recalculateRow({
       apiId: record.apiId ?? record.EmployeeCode,
@@ -1907,11 +1910,16 @@ export class AddPayrollProcessComponent implements OnInit {
       eobiEmployee: 0,
       eobiEmployer: 0,
       arrears: 0,
-      loanAdjustment: this.resolvePayrollLoanAdjustment(employeeCode, employeeName),
-      loanAdvForm: profileAdvance
-        ? this.parseAmount(profileAdvance)
-        : this.resolvePayrollAdvanceDeduction(employeeCode, employeeName),
-      deductions: this.parseAmount(remuneration?.maximumLoanCapacity ?? 0),
+      loanAdjustment,
+      loanAdvForm:
+        originalLoanAdvanceAmount ||
+        (profileAdvance ? this.parseAmount(profileAdvance) : advanceDeduction),
+      deductions:
+        originalLoanAdvanceAmount > 0
+          ? loanAdjustment || advanceDeduction
+          : loanAdjustment ||
+            advanceDeduction ||
+            this.parseAmount(remuneration?.maximumLoanCapacity ?? 0),
       absent: this.payrollAbsentDaysByEmployee?.get(canonicalAttendanceKey(employeeCode)) ?? 0,
       extraWorkingDay: this.parseAmount(remuneration?.overTimeApplicable ?? 0),
       rateExtraDay: this.parseAmount(remuneration?.eobiApplicable ?? 0),
@@ -2073,6 +2081,33 @@ export class AddPayrollProcessComponent implements OnInit {
         loanRecord.RepaymentSchedule.deductionAmount ||
         loanRecord.LoanDetail.newLoanRequest.installmentAmount ||
         '0',
+    );
+  }
+
+  private resolvePayrollOriginalAmount(employeeCode: string, employeeName: string): number {
+    const records = [
+      this.findLoanAdvanceRecord(employeeCode, employeeName, false),
+      this.findLoanAdvanceRecord(employeeCode, employeeName, true),
+    ]
+      .filter((record): record is LoanAdvanceRecord => Boolean(record))
+      .sort((left, right) => right.Id - left.Id);
+    const latestRecord = records[0];
+    if (!latestRecord) {
+      return 0;
+    }
+
+    return (
+      [
+        latestRecord.LoanDetail.newLoanRequest.loanAmountRequested,
+        latestRecord.LoanAmountRequested,
+        latestRecord.AdvanceDetail.newAdvanceRequest.advanceAmountRequested,
+        latestRecord.AdvanceAmountRequested,
+        latestRecord.RepaymentSchedule.loanAmount,
+        latestRecord.LoanDetail.loanAmount,
+        latestRecord.AdvanceDetail.advanceAmount,
+      ]
+        .map((amount) => this.parseAmount(amount || '0'))
+        .find((amount) => amount > 0) ?? 0
     );
   }
 

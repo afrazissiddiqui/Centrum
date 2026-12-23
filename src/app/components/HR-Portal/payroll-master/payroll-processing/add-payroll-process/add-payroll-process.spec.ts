@@ -190,7 +190,7 @@ describe('AddPayrollProcessComponent profile mapping', () => {
     expect(payload.details[0].loanAdvForm).toBe(5000);
   });
 
-  it('uses the application profile Advance and Child Benefit values in payroll rows', () => {
+  it('uses loan history values for Advance and Deductions, with profile fallbacks', () => {
     const component = Object.create(AddPayrollProcessComponent.prototype) as any;
     Object.assign(component, {
       parseAmount: (value: string | number) => Number(value) || 0,
@@ -200,6 +200,7 @@ describe('AddPayrollProcessComponent profile mapping', () => {
       payrollCommissionByEmployee: new Map(),
       resolveLastMonthGrossSalary: () => 0,
       isYesFlag: () => false,
+      resolvePayrollOriginalAmount: () => 0,
       resolvePayrollLoanAdjustment: () => 0,
       resolvePayrollAdvanceDeduction: () => 1200,
       approvalForEmployee: () => false,
@@ -248,10 +249,39 @@ describe('AddPayrollProcessComponent profile mapping', () => {
     const row = component.mapRecordToRow(record);
 
     expect(row.loanAdvForm).toBe(10000);
-    expect(row.deductions).toBe(25000);
+    expect(row.deductions).toBe(1200);
     expect(row.childBenefits).toBe(4500.75);
     expect(row.rateExtraDay).toBe(125.5);
     expect(row.extraWorkingDay).toBe(1);
+
+    component.resolvePayrollOriginalAmount = () => 12500;
+    component.resolvePayrollLoanAdjustment = () => 2500;
+    const rowWithLoanHistory = component.mapRecordToRow(record);
+
+    expect(rowWithLoanHistory.loanAdvForm).toBe(12500);
+    expect(rowWithLoanHistory.deductions).toBe(2500);
+  });
+
+  it('resolves the original loan amount instead of a zero previous-loan balance', () => {
+    const component = Object.create(AddPayrollProcessComponent.prototype) as any;
+    const loanRecord = {
+      Id: 1,
+      LoanDetail: {
+        loanAmount: '0.00',
+        newLoanRequest: { loanAmountRequested: '10000' },
+      },
+      LoanAmountRequested: '10000',
+      AdvanceDetail: { advanceAmount: '', newAdvanceRequest: { advanceAmountRequested: '' } },
+      AdvanceAmountRequested: '',
+      RepaymentSchedule: { loanAmount: '10000' },
+    };
+    Object.assign(component, {
+      findLoanAdvanceRecord: (_code: string, _name: string, salaryAdvance: boolean) =>
+        salaryAdvance ? undefined : loanRecord,
+      parseAmount: (value: string | number) => Number(value) || 0,
+    });
+
+    expect(component.resolvePayrollOriginalAmount('Emp-000000003', 'MATEEN')).toBe(10000);
   });
 });
 
