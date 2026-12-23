@@ -14,6 +14,7 @@ export const EMPLOYEE_ACTION_SIDEBAR_SECTIONS: SidebarSection[] = [
       { id: 'performance-appraisal-form', label: 'Performance Appraisal Form', route: '/employee-action/performance-appraisal-form', access: { moduleSlug: 'performance_appraisal_form', action: 'list' } },
       { id: 'expense-reimbursement-form', label: 'Expense Reimbursment Form', route: '/employee-action/expense-reimbursement-form', access: { moduleSlug: 'expense_reimbursment_form', action: 'list' } },
       { id: 'loan-advance-form', label: 'Loan/Advance Form', route: '/employee-action/loan-advance-form', access: { moduleSlug: 'loan_advance_form', action: 'list' } },
+      { id: 'loan-advance-history-form', label: 'Loan/Advance History', route: '/employee-action/loan-advance-history-form', access: { moduleSlug: 'loan_advance_form', action: 'list' } },
       { id: 'leave-application-form', label: 'Leave Application Form', route: '/employee-action/leave-application-form', access: { moduleSlug: 'leave_application_form', action: 'list' } }
     ]
   }

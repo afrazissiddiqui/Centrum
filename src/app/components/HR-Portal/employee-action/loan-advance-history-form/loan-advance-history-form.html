@@ -1,0 +1,187 @@
+<div style="display: flex; height: 100vh;">
+  <app-sidebar [title]="'Forms'" [items]="sidebarItems" [sections]="sidebarSections"
+    [isCollapsed]="sidebarCollapsed()" [activeItemId]="activeSidebarItemId"
+    (collapsedChange)="sidebarCollapsed.set($event)">
+  </app-sidebar>
+
+  <div class="page-content-column">
+    <app-page-toolbar [showSidebarToggle]="true" (sidebarToggle)="toggleSidebar()"></app-page-toolbar>
+
+    <div class="history-filter-bar">
+      <label class="history-filter">
+        From Date
+        <input type="date" [(ngModel)]="fromDate" (ngModelChange)="applyFilters()" />
+      </label>
+      <label class="history-filter">
+        To Date
+        <input type="date" [(ngModel)]="toDate" (ngModelChange)="applyFilters()" />
+      </label>
+      <label class="history-filter">
+        Department
+        <select [(ngModel)]="departmentFilter" (ngModelChange)="applyFilters()">
+          <option value="">All Departments</option>
+          <option *ngFor="let department of departments" [value]="department">{{ department }}</option>
+        </select>
+      </label>
+      <label class="history-filter">
+        Employee
+        <select [(ngModel)]="employeeFilter" (ngModelChange)="applyFilters()">
+          <option value="">All Employees</option>
+          <option *ngFor="let employee of employees" [value]="employee.EmployeeID + '|' + employee.EmployeeName">
+            {{ employee.EmployeeName }}
+          </option>
+        </select>
+      </label>
+      <label class="history-filter">
+        Transaction Type
+        <select [(ngModel)]="transactionTypeFilter" (ngModelChange)="applyFilters()">
+          <option>All Types</option>
+          <option>Loan</option>
+          <option>Advance</option>
+        </select>
+      </label>
+      <div class="history-filter-actions">
+        <button type="button" class="history-search" (click)="applyFilters()">Search</button>
+        <button type="button" class="history-reset" (click)="resetFilters()">Reset</button>
+      </div>
+    </div>
+
+    <div class="table-wrapper">
+      <div class="table-scroll">
+        <table class="mountain-table">
+          <thead>
+            <tr>
+              <th><input type="checkbox" /></th>
+              <th appColumnResize>Employee Code</th>
+              <th appColumnResize (click)="sortData('EmployeeName')" class="sortable-header">Employee Name</th>
+              <th appColumnResize>Department</th>
+              <th appColumnResize>Type</th>
+              <th appColumnResize (click)="sortData('DocumentNo')" class="sortable-header">Document No</th>
+              <th appColumnResize (click)="sortData('RequestDate')" class="sortable-header">Document Date</th>
+              <th appColumnResize>Original Amount</th>
+              <th appColumnResize>Paid Amount</th>
+              <th appColumnResize>Remaining Balance</th>
+              <th appColumnResize (click)="sortData('Status')" class="sortable-header">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of paginatedList" (click)="viewRecord(item)" style="cursor: pointer;">
+              <td><input type="checkbox" [(ngModel)]="item.selected" /></td>
+              <td>{{ formatDetail(item.EmployeeID) }}</td>
+              <td>{{ formatDetail(item.EmployeeName) }}</td>
+              <td>{{ formatDetail(item.Department) }}</td>
+              <td>{{ getRequestType(item) }}</td>
+              <td>{{ formatDetail(item.DocumentNo) }}</td>
+              <td>{{ formatDetail(item.RequestDate) }}</td>
+              <td>{{ getRequestedAmount(item) }}</td>
+              <td>{{ getPaidAmount(item) }}</td>
+              <td>{{ getBalance(item) }}</td>
+              <td>{{ formatDetail(item.Status) }}</td>
+            </tr>
+            <tr *ngIf="paginatedList.length === 0">
+              <td colspan="10" style="text-align: center; padding: 24px;">No loan / advance history found.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="dialog-backdrop" *ngIf="showDetail()" (click)="closeDetail()"></div>
+      <div class="history-detail-modal" *ngIf="showDetail()">
+        <div class="js-modal-header">
+          <h2>Employee Loan / Advance Details</h2>
+          <button type="button" class="js-close-modal" (click)="closeDetail()">×</button>
+        </div>
+        <div class="js-modal-body" *ngIf="selectedRecord() as record">
+          <div class="history-details-grid">
+            <div class="history-person-card">
+              <div class="history-avatar">♟</div>
+              <div>
+                <strong>{{ formatDetail(record.EmployeeName) }}</strong>
+                <span>Employee Code: {{ formatDetail(record.EmployeeID) }}</span>
+                <span>Department: {{ formatDetail(record.Department) }}</span>
+                <span>Designation: {{ formatDetail(record.Designation) }}</span>
+              </div>
+            </div>
+            <div class="history-info-card">
+              <span>Transaction Type</span><strong>{{ getRequestType(record) }}</strong>
+              <span>Document No.</span><strong>{{ formatDetail(record.DocumentNo) }}</strong>
+              <span>Document Date</span><strong>{{ formatDetail(record.RequestDate) }}</strong>
+            </div>
+            <div class="history-info-card">
+              <span>Original Amount</span><strong>PKR {{ getRequestedAmount(record) }}</strong>
+              <span>Paid Amount</span><strong>PKR {{ getPaidAmount(record) }}</strong>
+              <span>Remaining Balance</span><strong>PKR {{ getBalance(record) }}</strong>
+            </div>
+            <div class="history-status-card">
+              <div class="history-status-icon">✓</div>
+              <span>Status</span>
+              <strong>{{ formatDetail(record.Status) }}</strong>
+            </div>
+          </div>
+
+          <div class="history-content-grid">
+            <div class="history-section-card">
+              <div class="history-section-header">Payment Schedule / Installments</div>
+              <table class="history-schedule">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Due Date</th>
+                    <th>Installment Amount (PKR)</th>
+                    <th>Paid Amount (PKR)</th>
+                    <th>Balance (PKR)</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let row of getSchedule(record)">
+                    <td>{{ row.sr }}</td>
+                    <td>{{ row.dueDate }}</td>
+                    <td>{{ row.installment }}</td>
+                    <td>{{ row.paid }}</td>
+                    <td>{{ row.balance }}</td>
+                    <td>{{ row.status }}</td>
+                  </tr>
+                  <tr *ngIf="getSchedule(record).length === 0">
+                    <td colspan="6" style="text-align: center; padding: 18px;">No payment schedule available.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="history-section-card">
+              <div class="history-section-header">Remarks</div>
+              <textarea class="history-remarks" [value]="formatDetail(record.LoanPurpose || record.AdvancePurpose || record.RepaymentSchedule.remarks)" readonly></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="history-detail-actions">
+          <div>
+            <button type="button" class="print" onclick="window.print()">Print</button>
+            <button type="button" class="excel">Export to Excel</button>
+            <button type="button" class="statement">Loan Statement</button>
+          </div>
+          <button type="button" class="close" (click)="closeDetail()">Close</button>
+        </div>
+      </div>
+
+      <div class="table-pagination">
+        <div class="pagination-info">
+          Showing {{ filteredList.length === 0 ? 0 : (currentPage - 1) * pageSize + 1 }} to {{ Math.min(currentPage * pageSize, filteredList.length) }}
+          of {{ filteredList.length }} entries
+        </div>
+        <div class="pagination-controls">
+          <button [disabled]="currentPage === 1" (click)="setPage(currentPage - 1)">Previous</button>
+          <div class="page-numbers">
+            <button *ngFor="let page of pages" [class.active]="page === currentPage" (click)="setPage(page)">{{ page }}</button>
+          </div>
+          <button [disabled]="currentPage === totalPages" (click)="setPage(currentPage + 1)">Next</button>
+        </div>
+        <div class="page-size-selector">
+          <select [(ngModel)]="pageSize" (change)="onPageSizeChange()">
+            <option *ngFor="let size of pageSizeOptions" [value]="size">Show {{ size }}</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

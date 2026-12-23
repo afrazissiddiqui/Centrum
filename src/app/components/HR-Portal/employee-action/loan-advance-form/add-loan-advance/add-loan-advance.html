@@ -261,11 +261,8 @@
     <div class="cjr-actions-footer">
       <button type="button" class="cjr-cancel-btn" (click)="back()" [disabled]="saving()">Cancel</button>
       <button type="button" class="la-clear-btn" (click)="clearForm()" [disabled]="saving()">Clear</button>
-      <button type="button" class="la-save-btn" (click)="save()" [disabled]="saving()">
-        {{ saving() ? 'Saving...' : 'Save' }}
-      </button>
       <button type="button" class="cjr-submit-btn" (click)="submit()" [disabled]="saving()">
-        Submit Application
+        {{ saving() ? 'Submitting...' : 'Submit Application' }}
       </button>
     </div>
   </div>

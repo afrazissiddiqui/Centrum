@@ -165,8 +165,7 @@
   color: #0052cc;
 }
 
-.la-clear-btn,
-.la-save-btn {
+.la-clear-btn {
   min-height: 40px;
   padding: 9px 18px;
   border-radius: 6px;
@@ -178,12 +177,6 @@
   border: 1px solid #0052cc;
   background: #fff;
   color: #0052cc;
-}
-
-.la-save-btn {
-  border: none;
-  background: #475569;
-  color: #fff;
 }
 
 @media (max-width: 1100px) {

@@ -138,11 +138,7 @@ export class AddLoanAdvanceComponent implements OnInit {
     this.previousLoans.set([]);
   }
 
-  protected save(): void {
-    this.submit(false);
-  }
-
-  protected submit(isSubmit = true): void {
+  protected submit(): void {
     if (this.saving()) {
       return;
     }
@@ -152,7 +148,7 @@ export class AddLoanAdvanceComponent implements OnInit {
       return;
     }
 
-    const payload = this.buildPayload(isSubmit ? 'Submitted' : 'Saved');
+    const payload = this.buildPayload('Submitted');
     this.saving.set(true);
 
     const request = this.editingId
@@ -162,14 +158,14 @@ export class AddLoanAdvanceComponent implements OnInit {
     request.pipe(finalize(() => this.saving.set(false))).subscribe({
       next: () => {
         void this.alertService.success(
-          isSubmit ? 'Application Submitted' : 'Loan Saved',
-          isSubmit ? 'The loan application was submitted successfully.' : 'The loan application was saved successfully.',
+          'Application Submitted',
+          'The loan application was submitted successfully.',
         );
       },
       error: (error: unknown) => {
         void this.alertService.error(
-          'Save Failed',
-          formatApiErrorMessage(error, 'Failed to save the loan application.'),
+          'Submit Failed',
+          formatApiErrorMessage(error, 'Failed to submit the loan application.'),
         );
       },
     });
