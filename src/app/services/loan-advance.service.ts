@@ -27,6 +27,7 @@ export interface LoanAdvanceHeaderInfo {
 
 export interface LoanAdvanceNewLoanRequest {
   purpose: string;
+  loanType?: string;
   loanAmountRequested: string;
   installmentAmount: string;
   noOfInstallments: string;

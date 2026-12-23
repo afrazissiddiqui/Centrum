@@ -2,7 +2,7 @@
   <div class="cjr-header">
     <div class="cjr-header-left">
       <button type="button" class="cjr-back" (click)="back()" aria-label="Back">
-        <span class="cjr-back-icon">❮</span>
+        <span class="cjr-back-icon">&#10094;</span>
       </button>
       <div>
         <h1>{{ pageTitle }}</h1>
@@ -17,7 +17,10 @@
       <div class="scd-form-hero__content">
         <span class="scd-form-hero__icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M7 8h10M7 12h6M7 16h4" />
+            <circle cx="17" cy="16" r="3" />
+            <path d="M17 14v4M15.5 15h3" />
           </svg>
         </span>
         <div class="scd-form-hero__text">
@@ -25,67 +28,26 @@
           <span class="scd-form-hero__title">Loan / Advance</span>
         </div>
         <div class="scd-form-hero__steps">
-          <span
-            class="scd-step-chip scd-step-chip--active"
-            [class.scd-step-chip--ready]="headerEmployeeID().trim()"
-          >
+          <span class="scd-step-chip scd-step-chip--active" [class.scd-step-chip--ready]="employeeCode().trim()">
             <span class="scd-step-chip__num">1</span>
-            Header Info
+            Employee
           </span>
-          <span class="scd-step-chip__connector" aria-hidden="true"></span>
-          <span class="scd-step-chip" [class.scd-step-chip--active]="loanAmountRequested().trim()">
+          <span class="scd-step-chip__connector"></span>
+          <span class="scd-step-chip" [class.scd-step-chip--active]="loanType().trim()">
             <span class="scd-step-chip__num">2</span>
-            Loan Detail
+            Loan Details
           </span>
-          <span class="scd-step-chip__connector" aria-hidden="true"></span>
-          <span class="scd-step-chip" [class.scd-step-chip--active]="newAdvanceAmountRequested().trim()">
+          <span class="scd-step-chip__connector"></span>
+          <span class="scd-step-chip" [class.scd-step-chip--active]="loanAmount().trim()">
             <span class="scd-step-chip__num">3</span>
-            Advance Detail
-          </span>
-          <span class="scd-step-chip__connector" aria-hidden="true"></span>
-          <span class="scd-step-chip" [class.scd-step-chip--active]="repaymentStartDate().trim()">
-            <span class="scd-step-chip__num">4</span>
-            Repayment
+            Previous Loans
           </span>
         </div>
       </div>
     </div>
 
-    <nav class="cjr-section-nav mad-sticky-nav" aria-label="Loan and advance sections">
-      <ul class="cjr-section-nav-list">
-        <li
-          class="cjr-section-nav-item"
-          [class.cjr-section-nav-item--active]="activeSection() === 'header-info-section'"
-          (click)="scrollToSection('header-info-section')"
-        >
-          Header information
-        </li>
-        <li
-          class="cjr-section-nav-item"
-          [class.cjr-section-nav-item--active]="activeSection() === 'loan-detail-section'"
-          (click)="scrollToSection('loan-detail-section')"
-        >
-          Loan detail
-        </li>
-        <li
-          class="cjr-section-nav-item"
-          [class.cjr-section-nav-item--active]="activeSection() === 'advance-detail-section'"
-          (click)="scrollToSection('advance-detail-section')"
-        >
-          Advance detail
-        </li>
-        <li
-          class="cjr-section-nav-item"
-          [class.cjr-section-nav-item--active]="activeSection() === 'repayment-schedule-section'"
-          (click)="scrollToSection('repayment-schedule-section')"
-        >
-          Repayment schedule
-        </li>
-      </ul>
-    </nav>
-
     <div class="cjr-form-body">
-      <section class="mad-form-panel" id="header-info-section">
+      <section class="mad-form-panel">
         <div class="mad-form-panel__heading">
           <span class="mad-form-panel__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -94,110 +56,55 @@
             </svg>
           </span>
           <div class="mad-form-panel__titles">
-            <h2 class="cjr-section-title mad-form-panel__title">Header Information</h2>
-            <span class="mad-form-panel__subtitle">Request details, employee identity, and payroll context</span>
+            <h2 class="cjr-section-title mad-form-panel__title">Employee Information</h2>
+            <span class="mad-form-panel__subtitle">Select an employee and verify their organizational details</span>
           </div>
         </div>
 
-        <div class="cjr-personal-grid">
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Document No:</label>
-              <input type="text" [value]="documentNo()" readonly />
-            </div>
-            <div class="cjr-row">
-              <label>Request Date:</label>
-              <input type="text" [value]="requestDate()" readonly />
-            </div>
-          </div>
-
-          <div class="cjr-personal-col">
+        <div class="la-employee-grid">
+          <div class="la-employee-fields">
             <div class="cjr-row">
               <label class="cjr-label-required">Employee Code:</label>
               <div class="employee-search-wrap">
                 <input
                   type="search"
-                  role="combobox"
-                  [attr.aria-expanded]="codeSuggestionsOpen()"
-                  aria-autocomplete="list"
-                  aria-controls="la-employee-code-listbox"
-                  [ngModel]="headerEmployeeID()"
+                  [ngModel]="employeeCode()"
                   (ngModelChange)="onEmployeeCodeChange($event)"
-                  (focus)="openCodeSuggestions()"
-                  (blur)="onCodeInputBlur()"
-                  placeholder="Search by code, name, or department"
+                  placeholder="Search employee code"
                   autocomplete="off"
+                  list="la-employee-codes"
                 />
-                <ul
-                  id="la-employee-code-listbox"
-                  class="employee-search-suggestions"
-                  role="listbox"
-                  *ngIf="codeSuggestionsOpen() && headerEmployeeID().trim()"
-                >
-                  <li
-                    *ngFor="let emp of codeSuggestions()"
-                    role="option"
-                    class="employee-search-suggestion-item"
-                    (mousedown)="selectEmployee(emp)"
-                  >
-                    <span class="employee-search-suggestion-primary">{{ emp.code }} — {{ emp.name }}</span>
-                    <span class="employee-search-suggestion-meta">{{ emp.department }} · {{ emp.designation }}</span>
-                  </li>
-                  <li
-                    *ngIf="codeSuggestions().length === 0"
-                    class="employee-search-suggestion-empty"
-                    role="presentation"
-                  >
-                    No matching employees
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div class="cjr-row">
-              <label class="cjr-label-required">Employee Name:</label>
-              <div class="employee-search-wrap">
-                <input
-                  type="search"
-                  role="combobox"
-                  [attr.aria-expanded]="nameSuggestionsOpen()"
-                  aria-autocomplete="list"
-                  aria-controls="la-employee-name-listbox"
-                  [ngModel]="headerEmployeeName()"
-                  (ngModelChange)="onEmployeeNameChange($event)"
-                  (focus)="openNameSuggestions()"
-                  (blur)="onNameInputBlur()"
-                  placeholder="Search by name, code, or department"
-                  autocomplete="off"
-                />
-                <ul
-                  id="la-employee-name-listbox"
-                  class="employee-search-suggestions"
-                  role="listbox"
-                  *ngIf="nameSuggestionsOpen() && headerEmployeeName().trim()"
-                >
-                  <li
-                    *ngFor="let emp of nameSuggestions()"
-                    role="option"
-                    class="employee-search-suggestion-item"
-                    (mousedown)="selectEmployee(emp)"
-                  >
-                    <span class="employee-search-suggestion-primary">{{ emp.code }} — {{ emp.name }}</span>
-                    <span class="employee-search-suggestion-meta">{{ emp.department }} · {{ emp.designation }}</span>
-                  </li>
-                  <li
-                    *ngIf="nameSuggestions().length === 0"
-                    class="employee-search-suggestion-empty"
-                    role="presentation"
-                  >
-                    No matching employees
-                  </li>
-                </ul>
+                <datalist id="la-employee-codes">
+                  <option *ngFor="let employee of employees()" [value]="employee.code">
+                    {{ employee.name }}
+                  </option>
+                </datalist>
               </div>
             </div>
             <div class="cjr-row">
               <label>Department:</label>
               <input type="text" [ngModel]="department()" readonly />
+            </div>
+          </div>
+
+          <div class="la-employee-fields">
+            <div class="cjr-row">
+              <label class="cjr-label-required">Employee Name:</label>
+              <div class="employee-search-wrap">
+                <input
+                  type="search"
+                  [ngModel]="employeeName()"
+                  (ngModelChange)="onEmployeeNameChange($event)"
+                  placeholder="Search employee name"
+                  autocomplete="off"
+                  list="la-employee-names"
+                />
+                <datalist id="la-employee-names">
+                  <option *ngFor="let employee of employees()" [value]="employee.name">
+                    {{ employee.code }}
+                  </option>
+                </datalist>
+              </div>
             </div>
             <div class="cjr-row">
               <label>Designation:</label>
@@ -205,452 +112,160 @@
             </div>
           </div>
 
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Branch:</label>
-              <select [ngModel]="branch()" (ngModelChange)="branch.set($event)">
-                <option value="">No Selection</option>
-                @for (branchOption of branchOptions; track branchOption.code) {
-                  <option [value]="branchOption.name">{{ branchOption.name }}</option>
-                }
-              </select>
+          <div class="la-employee-card" *ngIf="employeeCode() || employeeName()">
+            <div class="la-employee-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
             </div>
-            <div class="cjr-row">
-              <label>Joining Date:</label>
-              <input type="date" [ngModel]="joiningDate()" readonly />
-            </div>
-            <div class="cjr-row">
-              <label>Years of Service:</label>
-              <input type="text" [value]="yearsOfService()" readonly />
-            </div>
-            <div class="cjr-row">
-              <label class="cjr-label-required">Payroll Month:</label>
-              <input type="month" [ngModel]="payrollMonth()" (ngModelChange)="payrollMonth.set($event)" />
+            <div>
+              <strong>{{ employeeCode() || 'Employee' }}</strong>
+              <span>{{ employeeName() || 'Select employee' }}</span>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="mad-form-panel" id="loan-detail-section">
+      <section class="mad-form-panel">
         <div class="mad-form-panel__heading">
           <span class="mad-form-panel__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v10M15 9.5c-.7-1-1.7-1.5-3-1.5-1.7 0-3 1-3 2.2 0 3.3 6 1.2 6 4.6 0 1.2-1.3 2.2-3 2.2-1.3 0-2.3-.5-3-1.5" />
             </svg>
           </span>
           <div class="mad-form-panel__titles">
-            <h2 class="cjr-section-title mad-form-panel__title">Loan Detail</h2>
-            <span class="mad-form-panel__subtitle">Existing loan history and new loan request information</span>
+            <h2 class="cjr-section-title mad-form-panel__title">Loan Details</h2>
+            <span class="mad-form-panel__subtitle">Enter the requested loan information and repayment terms</span>
           </div>
         </div>
 
-        <div class="cjr-personal-grid">
+        <div class="cjr-personal-grid la-loan-grid">
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label>Existing Loan (Yes/No):</label>
-              <select
-                [ngModel]="existingLoan()"
-                (ngModelChange)="existingLoan.set($event)"
-                [disabled]="existingLoanFieldsLocked()"
-              >
-                <option value="">Select option</option>
-                <option value="Yes">Yes</option>
-                <option value="No">No</option>
+              <label class="cjr-label-required">Loan Type:</label>
+              <select [ngModel]="loanType()" (ngModelChange)="loanType.set($event)">
+                <option value="">Select loan type</option>
+                <option value="Personal Loan">Personal Loan</option>
+                <option value="Salary Advance">Salary Advance</option>
+                <option value="Emergency Loan">Emergency Loan</option>
               </select>
             </div>
             <div class="cjr-row">
-              <label>Loan Acquired Month:</label>
-              <input
-                type="month"
-                [ngModel]="loanAcquiredDate()"
-                (ngModelChange)="loanAcquiredDate.set($event)"
-                [readonly]="existingLoanFieldsLocked()"
-              />
-            </div>
-            <div class="cjr-row">
-              <label>Installment Number:</label>
-              <input
-                type="text"
-                [ngModel]="installmentNumber()"
-                (ngModelChange)="installmentNumber.set($event)"
-                [readonly]="existingLoanFieldsLocked()"
-              />
+              <label>Repayment Period (Months):</label>
+              <input type="number" min="1" [value]="repaymentPeriod()" readonly />
             </div>
           </div>
 
           <div class="cjr-personal-col">
             <div class="cjr-row">
-              <label>Loan Ending Month:</label>
+              <label class="cjr-label-required">Loan Amount (PKR):</label>
               <input
-                type="month"
-                [ngModel]="loanEndingDate()"
-                (ngModelChange)="loanEndingDate.set($event)"
-                [readonly]="existingLoanFieldsLocked()"
+                type="number"
+                min="0"
+                step="0.01"
+                [value]="loanAmount()"
+                (input)="onLoanAmountInput($event)"
               />
             </div>
             <div class="cjr-row">
-              <label>Previous Installment Amount:</label>
+              <label>Start Date:</label>
+              <input type="date" [ngModel]="startDate()" (ngModelChange)="startDate.set($event)" />
+            </div>
+          </div>
+
+          <div class="cjr-personal-col la-loan-readonly">
+            <div class="cjr-row">
+              <label>Installment Amount (PKR):</label>
               <input
-                type="text"
-                [ngModel]="previousInstallmentAmount()"
-                (ngModelChange)="previousInstallmentAmount.set($event)"
-                [readonly]="existingLoanFieldsLocked()"
+                type="number"
+                min="0"
+                step="0.01"
+                [value]="installmentAmount()"
+                (input)="onInstallmentAmountInput($event)"
               />
             </div>
           </div>
 
           <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Previous Loan Purpose:</label>
-              <input
-                type="text"
-                [ngModel]="previousLoanPurpose()"
-                (ngModelChange)="previousLoanPurpose.set($event)"
-                [readonly]="existingLoanFieldsLocked()"
-              />
-            </div>
-          </div>
-
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Loan Amount:</label>
-              <input
-                type="text"
-                [ngModel]="loanAmount()"
-                (ngModelChange)="loanAmount.set($event)"
-                [readonly]="existingLoanFieldsLocked()"
-              />
-            </div>
-          </div>
-
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Loan Amount Deducted Till Now:</label>
-              <input
-                type="text"
-                [ngModel]="loanAmountDeductedTillNow()"
-                (ngModelChange)="loanAmountDeductedTillNow.set($event)"
-                [readonly]="existingLoanFieldsLocked()"
-              />
-            </div>
-          </div>
-
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Loan Balance:</label>
-              <input type="text" [value]="loanBalance()" readonly />
-            </div>
-          </div>
-        </div>
-
-        <h3 class="la-form-subsection-title">New Loan Request</h3>
-        <div class="cjr-personal-grid">
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Purpose:</label>
-              <input
-                type="text"
-                [ngModel]="newLoanPurpose()"
-                (ngModelChange)="newLoanPurpose.set($event)"
-                [readonly]="newLoanRequestLocked()"
-              />
-            </div>
-            <!-- start month -->
-            <div class="cjr-row">
-              <label>Loan Start Month:</label>
-              <input
-                type="month"
-                [ngModel]="loanStartMonth()"
-                (ngModelChange)="loanStartMonth.set($event)"
-                [readonly]="newLoanRequestLocked()"
-              />
-            </div>
-            
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Loan Amount Requested:</label>
-              <input
-                type="text"
-                [ngModel]="loanAmountRequested()"
-                (ngModelChange)="onLoanAmountRequestedChange($event)"
-                [readonly]="newLoanRequestLocked()"
-              />
-            </div>
-            <!-- end month -->
-            <div class="cjr-row">
-              <label>Loan End Month:</label>
-              <input
-                type="month"
-                [ngModel]="loanEndMonth()"
-                (ngModelChange)="loanEndMonth.set($event)"
-                [readonly]="newLoanRequestLocked()"
-              />
-            </div>
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Installment Amount:</label>
-              <input type="text" [value]="installmentAmount()" readonly />
-            </div>
-            <div class="cjr-row">
-              <label>Loan Tenure (In Months):</label>
-              <input type="text" [value]="loanTenure()" readonly />
-            </div>
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>No of Installments:</label>
-              <input type="text" [value]="noOfInstallments()" readonly />
-            </div>
-            <div class="cjr-row">
-              <label>Eligible Amount:</label>
-              <input type="text" [value]="eligibleAmount()" readonly />
-            </div>
-          </div>
-        </div>
-
-        <div class="cjr-row cjr-row--remarks">
-          <label>Remarks:</label>
-          <textarea
-            rows="4"
-            [ngModel]="remarks()"
-            (ngModelChange)="remarks.set($event)"
-            [readonly]="newLoanRequestLocked()"
-          ></textarea>
-        </div>
-      </section>
-
-      <section class="mad-form-panel" id="advance-detail-section">
-        <div class="mad-form-panel__heading">
-          <span class="mad-form-panel__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="5" width="20" height="14" rx="2" />
-              <path d="M2 10h20" />
-              <path d="M6 15h2" />
-              <path d="M10 15h4" />
-            </svg>
-          </span>
-          <div class="mad-form-panel__titles">
-            <h2 class="cjr-section-title mad-form-panel__title">Advance Detail</h2>
-            <span class="mad-form-panel__subtitle">Existing advance balance and new advance request details</span>
-          </div>
-        </div>
-
-        <div class="cjr-personal-grid">
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Exiting Advance (Yes/No)</label>
-              <select
-                [ngModel]="existingAdvance()"
-                (ngModelChange)="existingAdvance.set($event)"
-                [disabled]="existingAdvanceFieldsLocked()"
-              >
-                <option value="">Select option</option>
-                <option value="Yes">Yes</option>
-                <option value="No">No</option>
-              </select>
-            </div>
-            <div class="cjr-row">
-              <label>Advance Acquired Date</label>
-              <input
-                type="date"
-                [ngModel]="advanceAcquiredDate()"
-                (ngModelChange)="advanceAcquiredDate.set($event)"
-                [readonly]="existingAdvanceFieldsLocked()"
-              />
-            </div>
-            <div class="cjr-row">
-              <label>Eligible Amount</label>
-              <input
-                type="text"
-                [ngModel]="advanceEligibleAmount()"
-                (ngModelChange)="advanceEligibleAmount.set($event)"
-                [readonly]="existingAdvanceFieldsLocked()"
-              />
-            </div>
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Previous Advance Purpose</label>
-              <input
-                type="text"
-                [ngModel]="previousAdvancePurpose()"
-                (ngModelChange)="previousAdvancePurpose.set($event)"
-                [readonly]="existingAdvanceFieldsLocked()"
-              />
-            </div>
-            <div class="cjr-row">
-              <label>Remarks</label>
-              <input
-                type="text"
-                [ngModel]="advanceRemarks()"
-                (ngModelChange)="advanceRemarks.set($event)"
-                [readonly]="existingAdvanceFieldsLocked()"
-              />
-            </div>
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Advance Amount</label>
-              <input
-                type="text"
-                [ngModel]="advanceAmount()"
-                (ngModelChange)="advanceAmount.set($event)"
-                [readonly]="existingAdvanceFieldsLocked()"
-              />
-            </div>
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Advance Amount To be Deducted This Month</label>
-              <input
-                type="text"
-                [ngModel]="advanceAmountToBeDeductedThisMonth()"
-                (ngModelChange)="advanceAmountToBeDeductedThisMonth.set($event)"
-                [readonly]="existingAdvanceFieldsLocked()"
-              />
-            </div>
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Advance Balance</label>
-              <input
-                type="text"
-                [ngModel]="advanceBalance()"
-                (ngModelChange)="advanceBalance.set($event)"
-                [readonly]="existingAdvanceFieldsLocked()"
-              />
-            </div>
-          </div>
-        </div>
-
-        <h3 class="la-form-subsection-title">New Advance Request</h3>
-        <div class="cjr-personal-grid">
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Purpose</label>
-              <input
-                type="text"
-                [ngModel]="newAdvancePurpose()"
-                (ngModelChange)="newAdvancePurpose.set($event)"
-                [readonly]="newAdvanceRequestLocked()"
-              />
-            </div>
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Advance Amount Eligible</label>
-              <input type="text" [value]="newAdvanceAmountEligible()" readonly />
-            </div>
-          </div>
-          <div class="cjr-personal-col">
-            <div class="cjr-row">
-              <label>Advance Amount Requested</label>
-              <input
-                type="text"
-                [ngModel]="newAdvanceAmountRequested()"
-                (ngModelChange)="onAdvanceAmountRequestedChange($event)"
-                [readonly]="newAdvanceRequestLocked()"
-              />
+            <div class="cjr-row cjr-row--textarea">
+              <label>Remarks:</label>
+              <textarea rows="3" [ngModel]="remarks()" (ngModelChange)="remarks.set($event)" placeholder="Enter remarks"></textarea>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="mad-form-panel" id="repayment-schedule-section">
+      <section class="mad-form-panel">
         <div class="mad-form-panel__heading">
           <span class="mad-form-panel__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M3 10h18M7 15h3" />
             </svg>
           </span>
           <div class="mad-form-panel__titles">
-            <h2 class="cjr-section-title mad-form-panel__title">Repayment Schedule</h2>
-            <span class="mad-form-panel__subtitle">Loan summary and amortization schedule</span>
+            <h2 class="cjr-section-title mad-form-panel__title">Previous Loan Information</h2>
+            <span class="mad-form-panel__subtitle">Existing loan balance considered for the new request</span>
           </div>
         </div>
 
-        <div class="la-schedule-table-wrap">
-          <table class="la-schedule-table">
-            <tbody>
-              <tr class="la-schedule-table__title">
-                <th colspan="2">Loan Amorization Schedule</th>
-              </tr>
-              <tr>
-                <th>Loan Amount</th>
-                <td><input type="text" [value]="loanAmountRequested() || loanAmount()" readonly /></td>
-              </tr>
-              <tr>
-                <th>Tenure</th>
-                <td><input type="text" [value]="loanTenure() || noOfInstallments()" readonly /></td>
-              </tr>
-              <tr>
-                <th>Installment Amount</th>
-                <td><input type="text" [value]="installmentAmount() || deductionAmount()" readonly /></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="la-schedule-table-wrap">
-          <table class="la-schedule-table">
+        <div class="la-table-wrap">
+          <table class="la-table">
             <thead>
-              <tr class="la-schedule-table__title">
-                <th>Sr.</th>
-                <th>Month</th>
-                <th>Installment</th>
-                <th>Remaining Balance</th>
-                <th>Deducted</th>
-                <th>Paid</th>
+              <tr>
+                <th>#</th>
+                <th>Loan Type</th>
+                <th>Loan Amount (PKR)</th>
+                <th>Paid Amount (PKR)</th>
+                <th>Remaining Balance (PKR)</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let row of repaymentScheduleRows()">
-                <td>{{ row.sr }}</td>
-                <td>{{ row.monthLabel }}</td>
-                <td>{{ row.installment }}</td>
-                <td>{{ row.balance }}</td>
-                <td>—</td>
-                <td>—</td>
-                <td>{{ row.status }}</td>
+              <tr *ngFor="let loan of previousLoans(); let i = index">
+                <td>{{ i + 1 }}</td>
+                <td>{{ loan.type }}</td>
+                <td>{{ formatAmount(loan.amount) }}</td>
+                <td>{{ formatAmount(loan.paid) }}</td>
+                <td>{{ formatAmount(loan.balance) }}</td>
+                <td><span class="la-status">{{ loan.status }}</span></td>
               </tr>
-              <tr *ngIf="repaymentScheduleRows().length === 0">
-                <td colspan="7">Select loan start and end month to generate the schedule.</td>
+              <tr *ngIf="previousLoans().length === 0">
+                <td colspan="6" class="la-table-empty">No previous loan information available</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <div class="cjr-row cjr-row--remarks la-schedule-remarks">
-          <label>Remarks:</label>
-          <input type="text" [ngModel]="repaymentRemarks()" (ngModelChange)="repaymentRemarks.set($event)" />
+        <div class="la-balance-summary">
+          <div class="la-balance-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M7 9h10M7 13h6" />
+            </svg>
+          </div>
+          <div class="la-balance-copy">
+            <span>Remaining Balance of Previous Loan</span>
+            <strong>PKR {{ formatAmount(previousLoanBalance()) }}</strong>
+          </div>
+          <div class="la-balance-note">
+            <strong>Note:</strong>
+            <span>New loan may be added and previous loan balance will be considered in payroll deductions.</span>
+          </div>
         </div>
       </section>
     </div>
 
     <div class="cjr-actions-footer">
-      <button type="button" class="btn-secondary cjr-cancel-btn" (click)="back()" [disabled]="saving()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M18 6L6 18M6 6l12 12" />
-        </svg>
-        Cancel
+      <button type="button" class="cjr-cancel-btn" (click)="back()" [disabled]="saving()">Cancel</button>
+      <button type="button" class="la-clear-btn" (click)="clearForm()" [disabled]="saving()">Clear</button>
+      <button type="button" class="la-save-btn" (click)="save()" [disabled]="saving()">
+        {{ saving() ? 'Saving...' : 'Save' }}
       </button>
-      <button type="button" class="cjr-submit-btn" (click)="save()" [disabled]="saving()">
-        @if (saving()) {
-          <span class="cjr-submit-spinner" aria-hidden="true"></span>
-          <span>Saving…</span>
-        } @else {
-          <span class="cjr-submit-icon">✓</span>
-          <span>{{ submitButtonLabel }}</span>
-        }
+      <button type="button" class="cjr-submit-btn" (click)="submit()" [disabled]="saving()">
+        Submit Application
       </button>
     </div>
   </div>
