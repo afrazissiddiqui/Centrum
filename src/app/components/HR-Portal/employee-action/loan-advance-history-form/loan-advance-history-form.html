@@ -76,7 +76,7 @@
               <td>{{ getRequestedAmount(item) }}</td>
               <td>{{ getPaidAmount(item) }}</td>
               <td>{{ getBalance(item) }}</td>
-              <td>{{ formatDetail(item.Status) }}</td>
+              <td>{{ getRepaymentStatus(item) }} ({{ formatDetail(item.Status) }})</td>
             </tr>
             <tr *ngIf="paginatedList.length === 0">
               <td colspan="10" style="text-align: center; padding: 24px;">No loan / advance history found.</td>
@@ -108,42 +108,93 @@
               <span>Document Date</span><strong>{{ formatDetail(record.RequestDate) }}</strong>
             </div>
             <div class="history-info-card">
-              <span>Original Amount</span><strong>PKR {{ getRequestedAmount(record) }}</strong>
-              <span>Paid Amount</span><strong>PKR {{ getPaidAmount(record) }}</strong>
-              <span>Remaining Balance</span><strong>PKR {{ getBalance(record) }}</strong>
+              <span>Original Amount</span><strong>PKR {{ getModalOriginalAmount(record) }}</strong>
+              <span>Paid Amount</span><strong>PKR {{ getModalPaidAmount(record) }}</strong>
+              <span>Remaining Balance</span><strong>PKR {{ getModalRemainingBalance(record) }}</strong>
             </div>
             <div class="history-status-card">
               <div class="history-status-icon">✓</div>
-              <span>Status</span>
-              <strong>{{ formatDetail(record.Status) }}</strong>
+              <span>Repayment</span>
+              <strong>{{ getModalRepaymentStatus(record) }}</strong>
+              <span style="font-size: 11px; opacity: 0.85;">Doc: {{ formatDetail(record.Status) }}</span>
             </div>
+          </div>
+
+          <div *ngIf="scheduleError()" style="margin-bottom: 10px; padding: 10px 12px; border-radius: 5px; background: #fee2e2; color: #991b1b; font-size: 13px;">
+            {{ scheduleError() }}
           </div>
 
           <div class="history-content-grid">
             <div class="history-section-card">
-              <div class="history-section-header">Payment Schedule / Installments</div>
+              <div class="history-section-header" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span>Payment Schedule / Installments</span>
+                <button
+                  *ngIf="!scheduleLoading() && getFirstPendingRow() && (scheduleData()?.remaining_balance ?? 0) > 0"
+                  type="button"
+                  (click)="openQuickFullSettlement()"
+                  style="background: #fff; color: #075fa8; border: 0; border-radius: 4px; padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer;"
+                >
+                  Settle Remaining in Next Month
+                </button>
+              </div>
               <table class="history-schedule">
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>Due Date</th>
-                    <th>Installment Amount (PKR)</th>
-                    <th>Paid Amount (PKR)</th>
+                    <th>Month / Due Date</th>
+                    <th>Installment (PKR)</th>
+                    <th>Paid (PKR)</th>
                     <th>Balance (PKR)</th>
                     <th>Status</th>
+                    <th>Source</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr *ngFor="let row of getSchedule(record)">
-                    <td>{{ row.sr }}</td>
-                    <td>{{ row.dueDate }}</td>
-                    <td>{{ row.installment }}</td>
-                    <td>{{ row.paid }}</td>
-                    <td>{{ row.balance }}</td>
-                    <td>{{ row.status }}</td>
+                  <tr *ngIf="scheduleLoading()">
+                    <td colspan="8" style="text-align: center; padding: 18px;">Loading repayment schedule…</td>
                   </tr>
-                  <tr *ngIf="getSchedule(record).length === 0">
-                    <td colspan="6" style="text-align: center; padding: 18px;">No payment schedule available.</td>
+                  <tr *ngFor="let row of (!scheduleLoading() ? getScheduleRows() : [])">
+                    <td>{{ row.sr }}</td>
+                    <td>
+                      <strong>{{ row.payroll_month }}</strong>
+                      <div style="font-size: 11px; color: #64748b;">{{ row.due_date }}</div>
+                    </td>
+                    <td>{{ formatAmount(row.installment_amount) }}</td>
+                    <td>{{ formatAmount(row.paid_amount) }}</td>
+                    <td>{{ formatAmount(row.balance) }}</td>
+                    <td>
+                      <span
+                        [style.background]="row.status === 'Paid' ? '#dcfce7' : (row.status === 'Skipped' ? '#e2e8f0' : '#fef3c7')"
+                        [style.color]="row.status === 'Paid' ? '#166534' : (row.status === 'Skipped' ? '#475569' : '#92400e')"
+                        style="padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;"
+                      >
+                        {{ row.status }}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        [style.background]="row.source === 'payroll' ? '#dbeafe' : (row.source === 'full_settlement' ? '#e0e7ff' : (row.source === 'specific_amount' ? '#f3e8ff' : '#f1f5f9'))"
+                        [style.color]="row.source === 'payroll' ? '#1e40af' : (row.source === 'full_settlement' ? '#3730a3' : (row.source === 'specific_amount' ? '#6b21a8' : '#334155'))"
+                        style="padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap;"
+                      >
+                        {{ formatSourceLabel(row) }}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        *ngIf="row.editable"
+                        type="button"
+                        (click)="openOverrideModal(row)"
+                        style="background: #0b63ce; color: #fff; border: 0; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer;"
+                      >
+                        Adjust
+                      </button>
+                      <span *ngIf="!row.editable" style="color: #94a3b8; font-size: 11px;">Locked</span>
+                    </td>
+                  </tr>
+                  <tr *ngIf="!scheduleLoading() && getScheduleRows().length === 0">
+                    <td colspan="8" style="text-align: center; padding: 18px;">No payment schedule available.</td>
                   </tr>
                 </tbody>
               </table>
@@ -161,6 +212,42 @@
             <button type="button" class="statement">Loan Statement</button>
           </div>
           <button type="button" class="close" (click)="closeDetail()">Close</button>
+        </div>
+      </div>
+
+      <div class="dialog-backdrop" *ngIf="showOverrideModal()" style="z-index: 1002;" (click)="closeOverrideModal()"></div>
+      <div class="history-detail-modal" *ngIf="showOverrideModal()" style="width: min(460px, 94vw); z-index: 1003;">
+        <div class="js-modal-header">
+          <h2>Adjust Deduction — {{ overrideMonth() }}</h2>
+          <button type="button" class="js-close-modal" (click)="closeOverrideModal()">×</button>
+        </div>
+        <div class="js-modal-body" style="display: flex; flex-direction: column; gap: 12px;">
+          <div style="font-size: 12px; color: #475569;">
+            Remaining Balance: <strong>PKR {{ formatAmount(scheduleData()?.remaining_balance ?? 0) }}</strong>
+          </div>
+          <label class="history-filter" style="min-width: 100%;">
+            Action
+            <select [ngModel]="overrideType()" (ngModelChange)="overrideType.set($event)">
+              <option value="specific_amount">Specific Amount (This Month)</option>
+              <option value="full_settlement">Full Settlement (Deduct Remaining Balance)</option>
+              <option value="skip_month">Skip Month (PKR 0.00)</option>
+              <option value="clear">Reset to Default Installment</option>
+            </select>
+          </label>
+          <label class="history-filter" style="min-width: 100%;" *ngIf="overrideType() === 'specific_amount'">
+            Deduction Amount (PKR)
+            <input type="number" min="1" [max]="scheduleData()?.remaining_balance ?? 0" [ngModel]="overrideAmount()" (ngModelChange)="overrideAmount.set($event)" />
+          </label>
+          <label class="history-filter" style="min-width: 100%;">
+            Remarks
+            <input type="text" [ngModel]="overrideRemarks()" (ngModelChange)="overrideRemarks.set($event)" placeholder="Optional reason" />
+          </label>
+        </div>
+        <div class="history-detail-actions" style="justify-content: flex-end;">
+          <button type="button" class="close" (click)="closeOverrideModal()">Cancel</button>
+          <button type="button" class="statement" [disabled]="overrideSaving()" (click)="submitOverride()">
+            {{ overrideSaving() ? 'Saving...' : 'Save Plan' }}
+          </button>
         </div>
       </div>
 

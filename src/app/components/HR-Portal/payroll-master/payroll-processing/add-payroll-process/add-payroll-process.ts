@@ -42,6 +42,7 @@ import {
 import {
   LoanAdvanceRecord,
   LoanAdvanceService,
+  LoanPayrollDueItem,
 } from '../../../../../services/loan-advance.service';
 import {
   PayrollProcessingService,
@@ -241,6 +242,9 @@ export class AddPayrollProcessComponent implements OnInit {
   readonly existingPayrollRecord = signal<PayrollProcessingRecord | null>(null);
   readonly branchOptions = GL_ACCOUNT_BRANCH_OPTIONS;
   readonly allApprovalsSelected = signal(false);
+  private loanPayrollDuesByEmployee = new Map<string, LoanPayrollDueItem>();
+  private loanPayrollDuesLoaded = false;
+  private loanDuesRequestVersion = 0;
   readonly selectedMonth = signal(new Date().getMonth() + 1);
   readonly selectedYear = signal(new Date().getFullYear());
   readonly monthOptions: PayrollMonthOption[] = [
@@ -629,6 +633,7 @@ export class AddPayrollProcessComponent implements OnInit {
     this.selectedMonth.set(Number(value));
     if (!this.editingPayrollId()) {
       this.loadPayrollCommissions();
+      this.loadLoanPayrollDues();
     }
     this.refreshPayrollRows();
   }
@@ -637,6 +642,7 @@ export class AddPayrollProcessComponent implements OnInit {
     this.selectedYear.set(Number(value));
     if (!this.editingPayrollId()) {
       this.loadPayrollCommissions();
+      this.loadLoanPayrollDues();
     }
     this.refreshPayrollRows();
   }
@@ -1536,11 +1542,42 @@ export class AddPayrollProcessComponent implements OnInit {
   private loadLoanAdvances(): void {
     this.loanAdvanceService.fetchLoanAdvances().subscribe({
       next: () => {
+        this.loadLoanPayrollDues();
+      },
+      error: () => {
+        // Keep payroll usable even if loan/advance records fail to load.
+        this.loadLoanPayrollDues();
+      },
+    });
+  }
+
+  private loadLoanPayrollDues(): void {
+    const version = ++this.loanDuesRequestVersion;
+    const month = this.getSelectedPayrollMonth();
+    this.loanAdvanceService.fetchLoanPayrollDues(month).subscribe({
+      next: (res) => {
+        if (version !== this.loanDuesRequestVersion) {
+          return;
+        }
+        const map = new Map<string, LoanPayrollDueItem>();
+        for (const item of res?.data ?? []) {
+          const key = (item.employee_id ?? '').trim().toLowerCase();
+          if (key) {
+            map.set(key, item);
+          }
+        }
+        this.loanPayrollDuesByEmployee = map;
+        this.loanPayrollDuesLoaded = true;
         this.refreshPayrollRows();
         this.cdr.markForCheck();
       },
       error: () => {
-        // Keep payroll usable even if loan/advance records fail to load.
+        if (version !== this.loanDuesRequestVersion) {
+          return;
+        }
+        this.loanPayrollDuesLoaded = false;
+        this.refreshPayrollRows();
+        this.cdr.markForCheck();
       },
     });
   }
@@ -1857,9 +1894,27 @@ export class AddPayrollProcessComponent implements OnInit {
       record.EmployeeCode,
       grossSalary,
     );
-    const loanAdjustment = this.resolvePayrollLoanAdjustment(employeeCode, employeeName);
-    const advanceDeduction = this.resolvePayrollAdvanceDeduction(employeeCode, employeeName);
-    const originalLoanAdvanceAmount = this.resolvePayrollOriginalAmount(employeeCode, employeeName);
+    const liveDue = this.loanPayrollDuesLoaded
+      ? this.loanPayrollDuesByEmployee.get(employeeCode.trim().toLowerCase())
+      : undefined;
+    const hasAnyLoanRecord = this.loanAdvanceService
+      .loans()
+      .some((r) => (r.EmployeeID || '').trim().toLowerCase() === employeeCode.trim().toLowerCase());
+    const loanAdjustment = liveDue
+      ? liveDue.suggested_deduction
+      : (this.loanPayrollDuesLoaded && hasAnyLoanRecord
+          ? 0
+          : this.resolvePayrollLoanAdjustment(employeeCode, employeeName));
+    const advanceDeduction = liveDue
+      ? 0
+      : (this.loanPayrollDuesLoaded && hasAnyLoanRecord
+          ? 0
+          : this.resolvePayrollAdvanceDeduction(employeeCode, employeeName));
+    const originalLoanAdvanceAmount = liveDue
+      ? liveDue.total_remaining_balance
+      : (this.loanPayrollDuesLoaded && hasAnyLoanRecord
+          ? 0
+          : this.resolvePayrollOriginalAmount(employeeCode, employeeName));
 
     return this.recalculateRow({
       apiId: record.apiId ?? record.EmployeeCode,
@@ -1911,15 +1966,21 @@ export class AddPayrollProcessComponent implements OnInit {
       eobiEmployer: 0,
       arrears: 0,
       loanAdjustment,
-      loanAdvForm:
-        originalLoanAdvanceAmount ||
-        (profileAdvance ? this.parseAmount(profileAdvance) : advanceDeduction),
-      deductions:
-        originalLoanAdvanceAmount > 0
-          ? loanAdjustment || advanceDeduction
-          : loanAdjustment ||
-            advanceDeduction ||
-            this.parseAmount(remuneration?.maximumLoanCapacity ?? 0),
+      loanAdvForm: liveDue
+        ? liveDue.total_remaining_balance
+        : (this.loanPayrollDuesLoaded && hasAnyLoanRecord
+            ? 0
+            : (originalLoanAdvanceAmount ||
+                (profileAdvance ? this.parseAmount(profileAdvance) : advanceDeduction))),
+      deductions: liveDue
+        ? liveDue.suggested_deduction
+        : (this.loanPayrollDuesLoaded && hasAnyLoanRecord
+            ? 0
+            : (originalLoanAdvanceAmount > 0
+                ? loanAdjustment || advanceDeduction
+                : loanAdjustment ||
+                  advanceDeduction ||
+                  this.parseAmount(remuneration?.maximumLoanCapacity ?? 0))),
       absent: this.payrollAbsentDaysByEmployee?.get(canonicalAttendanceKey(employeeCode)) ?? 0,
       extraWorkingDay: this.parseAmount(remuneration?.overTimeApplicable ?? 0),
       rateExtraDay: this.parseAmount(remuneration?.eobiApplicable ?? 0),

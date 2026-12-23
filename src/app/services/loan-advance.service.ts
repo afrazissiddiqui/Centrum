@@ -108,6 +108,9 @@ export interface LoanAdvanceRecord {
   SapVoucherBatch: string;
   SapPostedAt: string;
   SapErrorMessage: string;
+  TotalPaidAmount: string;
+  RemainingBalance: string;
+  RepaymentStatus: string;
   EmployeeNature: string;
   EmploymentType: string;
   Designation: string;
@@ -209,6 +212,84 @@ export interface LoanAdvancePostToSapResponse {
   data?: Record<string, unknown>;
 }
 
+export interface LoanScheduleRow {
+  sr: number;
+  payroll_month: string;
+  due_date: string;
+  installment_amount: number;
+  paid_amount: number;
+  balance: number;
+  status: 'Paid' | 'Pending' | 'Skipped' | string;
+  source: string;
+  payroll_processing_id: number | null;
+  override_type: 'full_settlement' | 'specific_amount' | 'skip_month' | null;
+  override_amount: number | null;
+  remarks: string | null;
+  editable: boolean;
+}
+
+export interface LoanOverrideItem {
+  id: number;
+  payroll_month: string;
+  override_type: 'full_settlement' | 'specific_amount' | 'skip_month';
+  override_amount: number | null;
+  remarks: string | null;
+}
+
+export interface LoanScheduleData {
+  loan_advance_id: number;
+  document_no: string;
+  employee_id: string;
+  employee_name: string;
+  request_type: string;
+  status: string;
+  sap_je_number: string | null;
+  original_amount: number;
+  total_paid_amount: number;
+  remaining_balance: number;
+  installment_amount: number;
+  repayment_status: 'unpaid' | 'partial' | 'settled' | string;
+  schedule: LoanScheduleRow[];
+  overrides: LoanOverrideItem[];
+}
+
+export interface LoanScheduleResponse {
+  status: boolean;
+  message?: string;
+  data: LoanScheduleData;
+}
+
+export interface LoanOverridePayload {
+  payroll_month: string;
+  override_type: 'full_settlement' | 'specific_amount' | 'skip_month' | 'clear';
+  override_amount?: number | null;
+  remarks?: string | null;
+}
+
+export interface LoanPayrollDueLoan {
+  loan_advance_id: number;
+  document_no: string;
+  request_type: string;
+  remaining_balance: number;
+  due_amount: number;
+  override_type: string | null;
+}
+
+export interface LoanPayrollDueItem {
+  employee_id: string;
+  employee_name: string;
+  total_remaining_balance: number;
+  suggested_deduction: number;
+  has_override: boolean;
+  loans: LoanPayrollDueLoan[];
+}
+
+export interface LoanPayrollDuesResponse {
+  status: boolean;
+  month: string;
+  data: LoanPayrollDueItem[];
+}
+
 const LOAN_ADVANCE_LIST_URL = publicApiUrl('loan-advance-list');
 const LOAN_ADVANCE_ADD_URL = apiUrl('loan-advance-add');
 const LOAN_ADVANCE_UPDATE_URL = apiUrl('loan-advance-update');
@@ -216,6 +297,8 @@ const LOAN_ADVANCE_DETAIL_URL = apiUrl('loan-advance-detail');
 const LOAN_ADVANCE_DELETE_URL = apiUrl('loan-advance-delete');
 const LOAN_ADVANCE_JE_PREVIEW_URL = publicApiUrl('loan-advance-je-preview');
 const LOAN_ADVANCE_POST_SAP_BASE_URL = publicApiUrl('loan-advance');
+const LOAN_ADVANCE_SCHEDULE_URL = publicApiUrl('loan-advance-schedule');
+const LOAN_ADVANCE_PAYROLL_DUES_URL = publicApiUrl('loan-advance-payroll-dues');
 
 @Injectable({
   providedIn: 'root',
@@ -557,6 +640,29 @@ export class LoanAdvanceService {
     return this.http.post<LoanAdvancePostToSapResponse>(
       `${LOAN_ADVANCE_POST_SAP_BASE_URL}/${identifier}/post-to-sap`,
       payload,
+    );
+  }
+
+  fetchLoanSchedule(id: string | number): Observable<LoanScheduleResponse> {
+    const identifier = encodeURIComponent(String(id));
+    return this.http.get<LoanScheduleResponse>(`${LOAN_ADVANCE_SCHEDULE_URL}/${identifier}`);
+  }
+
+  saveLoanOverride(
+    id: string | number,
+    payload: LoanOverridePayload,
+  ): Observable<LoanScheduleResponse> {
+    const identifier = encodeURIComponent(String(id));
+    return this.http.post<LoanScheduleResponse>(
+      `${LOAN_ADVANCE_POST_SAP_BASE_URL}/${identifier}/override`,
+      payload,
+    );
+  }
+
+  fetchLoanPayrollDues(month: string): Observable<LoanPayrollDuesResponse> {
+    const encodedMonth = encodeURIComponent(month.trim());
+    return this.http.get<LoanPayrollDuesResponse>(
+      `${LOAN_ADVANCE_PAYROLL_DUES_URL}?month=${encodedMonth}`,
     );
   }
 
@@ -1338,6 +1444,9 @@ export class LoanAdvanceService {
       SapVoucherBatch: this.pickString([normalizedItem], ['sap_voucher_batch', 'sapVoucherBatch', 'SapVoucherBatch']),
       SapPostedAt: this.pickString([normalizedItem], ['sap_posted_at', 'sapPostedAt', 'SapPostedAt']),
       SapErrorMessage: this.pickString([normalizedItem], ['sap_error_message', 'sapErrorMessage', 'SapErrorMessage']),
+      TotalPaidAmount: this.pickString([normalizedItem], ['total_paid_amount', 'totalPaidAmount', 'TotalPaidAmount']),
+      RemainingBalance: this.pickString([normalizedItem], ['remaining_balance', 'remainingBalance', 'RemainingBalance']),
+      RepaymentStatus: this.pickString([normalizedItem], ['repayment_status', 'repaymentStatus', 'RepaymentStatus']),
       EmployeeNature: headerInfo.employeeNature || '—',
       EmploymentType: headerInfo.employmentType || '—',
       Designation: headerInfo.designation || '—',

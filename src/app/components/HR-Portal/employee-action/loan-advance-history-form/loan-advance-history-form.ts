@@ -4,7 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { ColumnResizeDirective } from '../../../../column-resize';
 import { PageToolbarComponent } from '../../../page-toolbar/page-toolbar';
 import { SidebarComponent, SidebarItem, SidebarSection } from '../../../sidebar/sidebar';
-import { LoanAdvanceRecord, LoanAdvanceService } from '../../../../services/loan-advance.service';
+import {
+  LoanAdvanceRecord,
+  LoanAdvanceService,
+  LoanOverridePayload,
+  LoanScheduleData,
+  LoanScheduleRow,
+} from '../../../../services/loan-advance.service';
 import { AlertService } from '../../../../services/alert.service';
 import { formatApiErrorMessage } from '../../../../utils/api-error.util';
 import { buildCompactPageNumbers } from '../../../../utils/pagination.util';
@@ -146,6 +152,15 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   readonly sidebarCollapsed = signal(false);
   readonly selectedRecord = signal<LoanAdvanceRecord | null>(null);
   readonly showDetail = signal(false);
+  readonly scheduleLoading = signal(false);
+  readonly scheduleError = signal('');
+  readonly scheduleData = signal<LoanScheduleData | null>(null);
+  readonly showOverrideModal = signal(false);
+  readonly overrideSaving = signal(false);
+  readonly overrideMonth = signal('');
+  readonly overrideType = signal<'full_settlement' | 'specific_amount' | 'skip_month' | 'clear'>('specific_amount');
+  readonly overrideAmount = signal<string>('');
+  readonly overrideRemarks = signal('');
   readonly Math = Math;
 
   searchText = '';
@@ -281,89 +296,175 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   getBalance(record: LoanAdvanceRecord): string {
-    const balance = this.getAmount(record.LoanDetail?.loanBalance);
-    if (balance > 0) {
-      return this.formatAmount(balance);
+    const raw = (record.RemainingBalance ?? '').trim();
+    if (raw !== '' && raw !== '—') {
+      return this.formatAmount(this.getAmount(raw));
     }
-    return this.formatAmount(this.getAmount(record.AdvanceDetail?.advanceBalance));
-  }
-
-  getPaidAmount(record: LoanAdvanceRecord): string {
-    const paid = this.getAmount(
-      record.LoanDetail?.loanAmountDeductedTillNow ||
-      record.AdvanceDetail?.advanceAmountToBeDeductedThisMonth,
-    );
-    if (paid > 0) {
-      return this.formatAmount(paid);
-    }
-
     const original = this.getAmount(
       record.LoanAmountRequested ||
       record.LoanDetail?.newLoanRequest?.loanAmountRequested ||
       record.AdvanceAmountRequested ||
       record.AdvanceDetail?.newAdvanceRequest?.advanceAmountRequested,
     );
-    const balance = this.getAmount(record.LoanDetail?.loanBalance || record.AdvanceDetail?.advanceBalance);
-    return this.formatAmount(Math.max(original - balance, 0));
+    const paid = this.getAmount(record.TotalPaidAmount);
+    return this.formatAmount(Math.max(original - paid, 0));
   }
 
-  getSchedule(record: LoanAdvanceRecord): Array<{ sr: number; dueDate: string; installment: string; paid: string; balance: string; status: string }> {
-    const schedule = record.RepaymentSchedule?.schedule ?? [];
-    if (schedule.length) {
-      return schedule.map((row) => ({
-        sr: row.sr,
-        dueDate: row.month,
-        installment: row.installment,
-        paid: row.status?.toLowerCase() === 'paid' ? row.installment : '0.00',
-        balance: row.balance,
-        status: row.status,
-      }));
-    }
+  getPaidAmount(record: LoanAdvanceRecord): string {
+    return this.formatAmount(this.getAmount(record.TotalPaidAmount));
+  }
 
-    const installment = this.getAmount(
-      record.LoanInstallmentAmount ||
-      record.DeductionAmount ||
-      record.RepaymentSchedule?.installmentAmount,
-    );
-    const original = this.getAmount(
-      record.LoanAmountRequested ||
-      record.AdvanceAmountRequested ||
-      record.RepaymentSchedule?.loanAmount,
-    );
-    const count = this.getAmount(record.NoOfInstallments || record.RepaymentSchedule?.tenure);
-    if (installment <= 0 || original <= 0) {
-      return [];
-    }
+  getRepaymentStatus(record: LoanAdvanceRecord): string {
+    const status = (record.RepaymentStatus ?? '').trim().toLowerCase();
+    if (status === 'settled') return 'Settled';
+    if (status === 'partial') return 'Partial';
+    return 'Unpaid';
+  }
 
-    const installments = count > 0 ? Math.ceil(count) : Math.ceil(original / installment);
-    let balance = original;
-    const rows = [];
-    const start = this.parseDate(record.RepaymentStartDate || record.RequestDate);
-    for (let index = 1; index <= installments; index += 1) {
-      const due = new Date(start);
-      due.setMonth(due.getMonth() + index - 1);
-      const amount = Math.min(installment, balance);
-      balance = Math.max(balance - amount, 0);
-      rows.push({
-        sr: index,
-        dueDate: this.formatDateInput(due),
-        installment: this.formatAmount(amount),
-        paid: '0.00',
-        balance: this.formatAmount(balance),
-        status: 'Pending',
-      });
+  getModalOriginalAmount(record: LoanAdvanceRecord): string {
+    const live = this.scheduleData();
+    if (live) return this.formatAmount(live.original_amount);
+    return this.getRequestedAmount(record);
+  }
+
+  getModalPaidAmount(record: LoanAdvanceRecord): string {
+    const live = this.scheduleData();
+    if (live) return this.formatAmount(live.total_paid_amount);
+    return this.getPaidAmount(record);
+  }
+
+  getModalRemainingBalance(record: LoanAdvanceRecord): string {
+    const live = this.scheduleData();
+    if (live) return this.formatAmount(live.remaining_balance);
+    return this.getBalance(record);
+  }
+
+  getModalRepaymentStatus(record: LoanAdvanceRecord): string {
+    const live = this.scheduleData();
+    const raw = live ? live.repayment_status : record.RepaymentStatus;
+    const status = (raw ?? '').trim().toLowerCase();
+    if (status === 'settled') return 'Settled';
+    if (status === 'partial') return 'Partial';
+    return 'Unpaid';
+  }
+
+  getScheduleRows(): LoanScheduleRow[] {
+    return this.scheduleData()?.schedule ?? [];
+  }
+
+  formatSourceLabel(row: LoanScheduleRow): string {
+    if (row.source === 'payroll' && row.payroll_processing_id) {
+      return `Payroll #${row.payroll_processing_id}`;
     }
-    return rows;
+    if (row.source === 'full_settlement') return 'Full Settlement';
+    if (row.source === 'specific_amount') return 'Override';
+    if (row.source === 'skip_month') return 'Skipped';
+    return 'Scheduled';
+  }
+
+  getFirstPendingRow(): LoanScheduleRow | undefined {
+    return this.getScheduleRows().find((row) => row.editable && row.status !== 'Paid');
   }
 
   viewRecord(record: LoanAdvanceRecord): void {
     this.selectedRecord.set(record);
+    this.scheduleData.set(null);
+    this.scheduleError.set('');
+    this.scheduleLoading.set(true);
     this.showDetail.set(true);
+
+    this.loanService.fetchLoanSchedule(record.Id).subscribe({
+      next: (res) => {
+        this.scheduleData.set(res.data);
+        this.scheduleLoading.set(false);
+      },
+      error: (error: unknown) => {
+        this.scheduleError.set(formatApiErrorMessage(error, 'Failed to load repayment schedule.'));
+        this.scheduleLoading.set(false);
+      },
+    });
+  }
+
+  openOverrideModal(row: LoanScheduleRow, presetType?: 'full_settlement' | 'specific_amount' | 'skip_month'): void {
+    this.overrideMonth.set(row.payroll_month);
+    const chosen = presetType ?? row.override_type ?? 'specific_amount';
+    this.overrideType.set(chosen);
+    this.overrideAmount.set(
+      chosen === 'specific_amount'
+        ? String(row.override_amount ?? row.installment_amount ?? '')
+        : '',
+    );
+    this.overrideRemarks.set(row.remarks ?? '');
+    this.showOverrideModal.set(true);
+  }
+
+  openQuickFullSettlement(): void {
+    const firstPending = this.getFirstPendingRow();
+    if (!firstPending) {
+      return;
+    }
+    this.openOverrideModal(firstPending, 'full_settlement');
+  }
+
+  closeOverrideModal(): void {
+    this.showOverrideModal.set(false);
+  }
+
+  submitOverride(): void {
+    const record = this.selectedRecord();
+    if (!record || this.overrideSaving()) {
+      return;
+    }
+
+    const type = this.overrideType();
+    const payload: LoanOverridePayload = {
+      payroll_month: this.overrideMonth(),
+      override_type: type,
+      remarks: this.overrideRemarks().trim() || null,
+    };
+
+    if (type === 'specific_amount') {
+      const amt = this.getAmount(this.overrideAmount());
+      const maxRem = this.scheduleData()?.remaining_balance ?? 0;
+      if (amt <= 0) {
+        this.alertService.warning('Invalid Amount', 'Please enter an amount greater than 0.');
+        return;
+      }
+      if (amt > maxRem) {
+        this.alertService.warning(
+          'Exceeds Balance',
+          `Amount (PKR ${this.formatAmount(amt)}) cannot exceed remaining balance (PKR ${this.formatAmount(maxRem)}).`,
+        );
+        return;
+      }
+      payload.override_amount = amt;
+    }
+
+    this.overrideSaving.set(true);
+    this.loanService.saveLoanOverride(record.Id, payload).subscribe({
+      next: (res) => {
+        this.overrideSaving.set(false);
+        this.scheduleData.set(res.data);
+        this.showOverrideModal.set(false);
+        this.alertService.success('Updated', res.message || 'Repayment plan updated.');
+        this.loanService.fetchLoanAdvances().subscribe();
+      },
+      error: (error: unknown) => {
+        this.overrideSaving.set(false);
+        this.alertService.error(
+          'Update Failed',
+          formatApiErrorMessage(error, 'Failed to save monthly override.'),
+        );
+      },
+    });
   }
 
   closeDetail(): void {
     this.showDetail.set(false);
+    this.showOverrideModal.set(false);
     this.selectedRecord.set(null);
+    this.scheduleData.set(null);
+    this.scheduleError.set('');
   }
 
   sortData(column: 'DocumentNo' | 'EmployeeName' | 'RequestDate' | 'Status'): void {
@@ -458,7 +559,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
-  private formatAmount(value: number): string {
+  formatAmount(value: number): string {
     return new Intl.NumberFormat('en-PK', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
