@@ -58,6 +58,8 @@
               <td class="table-action-cell">
                 <div class="action-buttons">
                   <button type="button" class="view-btn" (click)="viewRecord(item)">View</button>
+                  <button type="button" class="view-btn" (click)="openJournalEntryDialog(item)">View J.E</button>
+                  <button type="button" class="update-btn">Post to SAP</button>
                   <button type="button" class="update-btn" (click)="onUpdate(item)">Update</button>
                   <button type="button" class="delete-btn" (click)="onDelete(item)">Delete</button>
                 </div>
@@ -65,6 +67,49 @@
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="dialog-backdrop" *ngIf="showJournalEntryDialog()" (click)="closeJournalEntryDialog()"></div>
+      <div
+        class="js-detail-modal"
+        *ngIf="showJournalEntryDialog()"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="loan-journal-entry-title"
+      >
+        <div class="js-modal-header">
+          <h2 id="loan-journal-entry-title">
+            Journal Entry
+            <ng-container *ngIf="selectedJournalEntryRecord() as record">
+              — {{ record.DocumentNo || record.EmployeeName }}
+            </ng-container>
+          </h2>
+          <button type="button" class="js-close-modal" (click)="closeJournalEntryDialog()" aria-label="Close">×</button>
+        </div>
+        <div class="js-modal-body">
+          <div style="overflow-x: auto;">
+            <table class="mountain-table" style="width: 100%; min-width: 480px; table-layout: auto;">
+              <thead>
+                <tr>
+                  <th>GL Code</th>
+                  <th>GL Name</th>
+                  <th>Debit</th>
+                  <th>Credit</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colspan="4" style="text-align: center; padding: 16px;">
+                    No journal entry lines available.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="js-modal-footer">
+          <button type="button" class="btn-secondary" (click)="closeJournalEntryDialog()">Close</button>
+        </div>
       </div>
 
       <div class="dialog-backdrop" *ngIf="showViewDialog()" (click)="closeViewDialog()"></div>

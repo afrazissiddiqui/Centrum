@@ -49,10 +49,16 @@ type LoanColumnKey = Exclude<
       position: sticky;
       right: 0;
       z-index: 11;
+      width: 460px;
+      min-width: 460px;
+      max-width: 460px;
+      overflow: visible;
       background: #ffffff;
       border-left: 1px solid #eee;
       box-shadow: -2px 0 5px rgba(0, 0, 0, 0.05);
     }
+    :host .table-action-cell .action-buttons { width: max-content; }
+    :host .table-action-cell .action-buttons > button { flex: 0 0 auto; }
     :host .mountain-table thead th:last-child {
       z-index: 12;
       background: #f5f5f5;
@@ -168,6 +174,8 @@ export class LoanAdvanceFormComponent implements OnInit {
   readonly showViewDialog = signal(false);
   readonly viewLoading = signal(false);
   readonly selectedRecord = signal<LoanAdvanceRecord | null>(null);
+  readonly showJournalEntryDialog = signal(false);
+  readonly selectedJournalEntryRecord = signal<LoanAdvanceRecord | null>(null);
 
   get loanList(): LoanAdvanceRecord[] {
     return this.loanService.loans();
@@ -309,6 +317,16 @@ export class LoanAdvanceFormComponent implements OnInit {
         this.viewLoading.set(false);
       },
     });
+  }
+
+  openJournalEntryDialog(record: LoanAdvanceRecord): void {
+    this.selectedJournalEntryRecord.set(record);
+    this.showJournalEntryDialog.set(true);
+  }
+
+  closeJournalEntryDialog(): void {
+    this.showJournalEntryDialog.set(false);
+    this.selectedJournalEntryRecord.set(null);
   }
 
   onUpdate(record: LoanAdvanceRecord): void {
