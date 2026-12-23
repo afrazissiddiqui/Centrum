@@ -7,6 +7,7 @@ import { AlertService } from '../../../../../services/alert.service';
 import { ApplicationFormRecord, ApplicationFormService } from '../../../../../services/application-form.service';
 import {
   LoanAdvancePayload,
+  LoanAdvancePreviousLoan,
   LoanAdvanceRecord,
   LoanAdvanceService,
 } from '../../../../../services/loan-advance.service';
@@ -17,14 +18,6 @@ interface LoanEmployee {
   name: string;
   department: string;
   designation: string;
-}
-
-interface PreviousLoan {
-  type: string;
-  amount: number;
-  paid: number;
-  balance: number;
-  status: string;
 }
 
 @Component({
@@ -57,7 +50,7 @@ export class AddLoanAdvanceComponent implements OnInit {
   });
   protected readonly startDate = signal('');
   protected readonly remarks = signal('');
-  protected readonly previousLoans = signal<PreviousLoan[]>([]);
+  protected readonly previousLoans = signal<LoanAdvancePreviousLoan[]>([]);
   protected readonly saving = signal(false);
   protected readonly isEditing = signal(false);
 
@@ -87,7 +80,15 @@ export class AddLoanAdvanceComponent implements OnInit {
       },
     });
 
-    this.loanAdvanceService.fetchLoanAdvances().subscribe();
+    this.loanAdvanceService.fetchLoanAdvances().subscribe({
+      next: () => this.loadPreviousLoans(),
+      error: (error: unknown) => {
+        this.alertService.error(
+          'Previous Loans Load Failed',
+          formatApiErrorMessage(error, 'Failed to load previous loan information.'),
+        );
+      },
+    });
 
     this.editingId = this.route.snapshot.paramMap.get('id');
     if (this.editingId) {
@@ -208,33 +209,7 @@ export class AddLoanAdvanceComponent implements OnInit {
   }
 
   private loadPreviousLoans(): void {
-    const code = this.employeeCode().trim().toLowerCase();
-    if (!code) {
-      this.previousLoans.set([]);
-      return;
-    }
-
-    const loans = this.loanAdvanceService.loans()
-      .filter((loan) => String(loan.EmployeeID || '').trim().toLowerCase() === code)
-      .map((loan) => {
-        const amount = this.toNumber(
-          loan.LoanDetail?.loanAmount ||
-          loan.LoanAmountRequested ||
-          loan.LoanDetail?.newLoanRequest?.loanAmountRequested,
-        );
-        const paid = this.toNumber(loan.LoanDetail?.loanAmountDeductedTillNow);
-        const balance = this.toNumber(loan.LoanDetail?.loanBalance) || Math.max(amount - paid, 0);
-        return {
-          type: loan.LoanDetail?.newLoanRequest?.loanType || loan.LoanDetail?.previousLoanPurpose || 'Personal Loan',
-          amount,
-          paid,
-          balance,
-          status: loan.Status || 'Active',
-        };
-      })
-      .filter((loan) => loan.amount > 0);
-
-    this.previousLoans.set(loans);
+    this.previousLoans.set(this.loanAdvanceService.getPreviousLoans(this.employeeCode()));
   }
 
   private loadExistingRecord(id: string): void {

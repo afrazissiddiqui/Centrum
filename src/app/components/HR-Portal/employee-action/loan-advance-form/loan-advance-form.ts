@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ColumnResizeDirective } from '../../../../column-resize';
@@ -68,34 +68,16 @@ type LoanColumnKey = Exclude<
       z-index: 12;
       background: #f5f5f5;
     }
-    :host .repayment-schedule-table-wrap {
-      overflow-x: auto;
-      margin-top: 12px;
-    }
-    :host .repayment-schedule-table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 520px;
-    }
-    :host .repayment-schedule-table th,
-    :host .repayment-schedule-table td {
+    :host .view-previous-loan-table-wrap { overflow-x: auto; }
+    :host .view-previous-loan-table { width: 100%; min-width: 640px; border-collapse: collapse; }
+    :host .view-previous-loan-table th, :host .view-previous-loan-table td {
       border: 1px solid #d9d9d9;
       padding: 10px 12px;
       text-align: left;
       vertical-align: middle;
     }
-    :host .repayment-schedule-table th {
-      background: #f7f7f7;
-      font-weight: 600;
-    }
-    :host .repayment-schedule-title-row th {
-      background: #eef4ff;
-    }
-    :host .repayment-schedule-empty {
-      text-align: center;
-      color: #666;
-      font-style: italic;
-    }
+    :host .view-previous-loan-table th { background: #f7f7f7; font-weight: 600; }
+    :host .view-previous-loan-empty { text-align: center; color: #666; font-style: italic; }
   `],
 })
 export class LoanAdvanceFormComponent implements OnInit {
@@ -180,6 +162,17 @@ export class LoanAdvanceFormComponent implements OnInit {
   readonly showViewDialog = signal(false);
   readonly viewLoading = signal(false);
   readonly selectedRecord = signal<LoanAdvanceRecord | null>(null);
+  readonly viewPreviousLoans = computed(() => {
+    const record = this.selectedRecord();
+    if (!record) {
+      return [];
+    }
+    const employeeId = record.EmployeeID === '—' ? record.HeaderInfo.employeeID : record.EmployeeID;
+    return this.loanService.getPreviousLoans(employeeId);
+  });
+  readonly viewPreviousLoanBalance = computed(() =>
+    this.viewPreviousLoans().reduce((total, loan) => total + loan.balance, 0),
+  );
   readonly showJournalEntryDialog = signal(false);
   readonly selectedJournalEntryRecord = signal<LoanAdvanceRecord | null>(null);
   readonly jeLoading = signal(false);
@@ -524,6 +517,13 @@ export class LoanAdvanceFormComponent implements OnInit {
       return '—';
     }
     return text;
+  }
+
+  formatAmount(value: number): string {
+    return new Intl.NumberFormat('en-PK', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
   }
 
   formatDateDetail(value: string | undefined): string {

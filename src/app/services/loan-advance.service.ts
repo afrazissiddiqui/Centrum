@@ -139,6 +139,14 @@ export interface LoanAdvanceRecord {
   selected?: boolean;
 }
 
+export interface LoanAdvancePreviousLoan {
+  type: string;
+  amount: number;
+  paid: number;
+  balance: number;
+  status: string;
+}
+
 export interface LoanAdvanceResponse {
   status: boolean;
   message: string;
@@ -218,6 +226,37 @@ export class LoanAdvanceService {
   private readonly loanList = signal<LoanAdvanceRecord[]>([]);
 
   readonly loans = this.loanList.asReadonly();
+
+  getPreviousLoans(employeeId: string): LoanAdvancePreviousLoan[] {
+    const code = employeeId.trim().toLowerCase();
+    if (!code) {
+      return [];
+    }
+
+    return this.loanList()
+      .filter((loan) => String(loan.EmployeeID || '').trim().toLowerCase() === code)
+      .map((loan) => {
+        const amount =
+          this.parseAmount(loan.LoanDetail?.newLoanRequest?.loanAmountRequested) ||
+          this.parseAmount(loan.LoanAmountRequested) ||
+          this.parseAmount(loan.LoanDetail?.loanAmount);
+        const paid = this.parseAmount(loan.LoanDetail?.loanAmountDeductedTillNow);
+        const balance =
+          this.parseAmount(loan.LoanDetail?.loanBalance) || Math.max(amount - paid, 0);
+
+        return {
+          type:
+            loan.LoanDetail?.newLoanRequest?.loanType ||
+            loan.LoanDetail?.previousLoanPurpose ||
+            'Personal Loan',
+          amount,
+          paid,
+          balance,
+          status: loan.Status || 'Active',
+        };
+      })
+      .filter((loan) => loan.amount > 0);
+  }
 
   fetchLoanAdvances(): Observable<LoanAdvanceRecord[]> {
     return this.http.get<unknown>(LOAN_ADVANCE_LIST_URL).pipe(
@@ -1331,5 +1370,10 @@ export class LoanAdvanceService {
       RepaymentSchedule: repaymentSchedule,
       selected: false,
     };
+  }
+
+  private parseAmount(value: unknown): number {
+    const parsed = Number.parseFloat(String(value ?? '').replace(/,/g, '').trim());
+    return Number.isFinite(parsed) ? parsed : 0;
   }
 }

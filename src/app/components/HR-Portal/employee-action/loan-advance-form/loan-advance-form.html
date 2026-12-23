@@ -183,126 +183,71 @@
           <ng-container *ngIf="selectedRecord() as record">
             <ng-container *ngIf="!viewLoading()">
             <div class="js-detail-section">
+              <h3>Request Information</h3>
+              <div class="js-detail-grid">
+                <div class="js-detail-item"><label>Document No:</label> <span>{{ formatDetail(record.DocumentNo || record.HeaderInfo.documentNo) }}</span></div>
+                <div class="js-detail-item"><label>Request Date:</label> <span>{{ formatDateDetail(record.RequestDate || record.HeaderInfo.requestDate) }}</span></div>
+                <div class="js-detail-item"><label>Status:</label> <span>{{ formatDetail(record.Status || record.HeaderInfo.status) }}</span></div>
+              </div>
+            </div>
+
+            <div class="js-detail-section">
               <h3>Employee Information</h3>
               <div class="js-detail-grid">
-                <div class="js-detail-item"><label>Document No:</label> <span>{{ formatDetail(record.HeaderInfo.documentNo) }}</span></div>
-                <div class="js-detail-item"><label>Employee ID:</label> <span>{{ formatDetail(record.HeaderInfo.employeeID) }}</span></div>
-                <div class="js-detail-item"><label>Employee Name:</label> <span>{{ formatDetail(record.HeaderInfo.employeeName) }}</span></div>
-                <div class="js-detail-item"><label>Employee Nature:</label> <span>{{ formatDetail(record.HeaderInfo.employeeNature) }}</span></div>
-                <div class="js-detail-item"><label>Department:</label> <span>{{ formatDetail(record.HeaderInfo.department) }}</span></div>
-                <div class="js-detail-item"><label>Employment Type:</label> <span>{{ formatDetail(record.HeaderInfo.employmentType) }}</span></div>
-                <div class="js-detail-item"><label>Designation:</label> <span>{{ formatDetail(record.HeaderInfo.designation) }}</span></div>
-                <div class="js-detail-item"><label>Request Date:</label> <span>{{ formatDateDetail(record.HeaderInfo.requestDate) }}</span></div>
-                <div class="js-detail-item"><label>Work Grade Level:</label> <span>{{ formatDetail(record.HeaderInfo.workGradeLevel) }}</span></div>
-                <div class="js-detail-item"><label>Job Title:</label> <span>{{ formatDetail(record.HeaderInfo.jobTitle) }}</span></div>
-                <div class="js-detail-item"><label>Status:</label> <span>{{ formatDetail(record.HeaderInfo.status) }}</span></div>
-                <div class="js-detail-item"><label>Employee Category:</label> <span>{{ formatDetail(record.HeaderInfo.employeeCategory) }}</span></div>
-                <div class="js-detail-item"><label>Reporting Manager:</label> <span>{{ formatDetail(record.HeaderInfo.reportingManager) }}</span></div>
-                <div class="js-detail-item"><label>Branch:</label> <span>{{ formatDetail(record.HeaderInfo.location) }}</span></div>
-                <div class="js-detail-item"><label>Joining Date:</label> <span>{{ formatDetail(record.HeaderInfo.joiningDate) }}</span></div>
-                <div class="js-detail-item"><label>Years of Service:</label> <span>{{ formatDetail(record.HeaderInfo.yearsOfService) }}</span></div>
-                <div class="js-detail-item"><label>Payroll Month:</label> <span>{{ formatDetail(record.HeaderInfo.payrollMonth) }}</span></div>
+                <div class="js-detail-item"><label>Employee Code:</label> <span>{{ formatDetail(record.EmployeeID || record.HeaderInfo.employeeID) }}</span></div>
+                <div class="js-detail-item"><label>Employee Name:</label> <span>{{ formatDetail(record.EmployeeName || record.HeaderInfo.employeeName) }}</span></div>
+                <div class="js-detail-item"><label>Department:</label> <span>{{ formatDetail(record.Department || record.HeaderInfo.department) }}</span></div>
+                <div class="js-detail-item"><label>Designation:</label> <span>{{ formatDetail(record.Designation || record.HeaderInfo.designation) }}</span></div>
               </div>
             </div>
 
             <div class="js-detail-section">
-              <h3>Loan Detail</h3>
+              <h3>Loan Details</h3>
               <div class="js-detail-grid">
-                <div class="js-detail-item"><label>Existing Loan:</label> <span>{{ formatDetail(record.LoanDetail.existingLoan) }}</span></div>
-                <div class="js-detail-item"><label>Loan Acquired Date:</label> <span>{{ formatDetail(record.LoanDetail.loanAcquiredDate) }}</span></div>
-                <div class="js-detail-item"><label>Installment Number:</label> <span>{{ formatDetail(record.LoanDetail.installmentNumber) }}</span></div>
-                <div class="js-detail-item"><label>Loan Ending Date:</label> <span>{{ formatDetail(record.LoanDetail.loanEndingDate) }}</span></div>
-                <div class="js-detail-item"><label>Previous Installment Amount:</label> <span>{{ formatDetail(record.LoanDetail.previousInstallmentAmount) }}</span></div>
-                <div class="js-detail-item"><label>Previous Loan Purpose:</label> <span>{{ formatDetail(record.LoanDetail.previousLoanPurpose) }}</span></div>
-                <div class="js-detail-item"><label>Loan Amount:</label> <span>{{ formatDetail(record.LoanDetail.loanAmount) }}</span></div>
-                <div class="js-detail-item"><label>Loan Amount Deducted Till Now:</label> <span>{{ formatDetail(record.LoanDetail.loanAmountDeductedTillNow) }}</span></div>
-                <div class="js-detail-item"><label>Loan Balance:</label> <span>{{ formatDetail(record.LoanDetail.loanBalance) }}</span></div>
-                <div class="js-detail-item"><label>Purpose:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.purpose) }}</span></div>
-                <div class="js-detail-item"><label>Loan Amount Requested:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.loanAmountRequested) }}</span></div>
-                <div class="js-detail-item"><label>Installment Amount:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.installmentAmount) }}</span></div>
-                <div class="js-detail-item"><label>No. of Installments:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.noOfInstallments) }}</span></div>
-                <div class="js-detail-item"><label>Loan Start Month:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.loanStartMonth) }}</span></div>
-                <div class="js-detail-item"><label>Loan End Month:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.loanEndMonth) }}</span></div>
-                <div class="js-detail-item"><label>Loan Tenure:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.loanTenure) }}</span></div>
-                <div class="js-detail-item"><label>Eligible Amount:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.eligibleAmount) }}</span></div>
+                <div class="js-detail-item"><label>Loan Type:</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.loanType) }}</span></div>
+                <div class="js-detail-item"><label>Loan Amount (PKR):</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.loanAmountRequested || record.LoanAmountRequested) }}</span></div>
+                <div class="js-detail-item"><label>Installment Amount (PKR):</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.installmentAmount || record.LoanInstallmentAmount) }}</span></div>
+                <div class="js-detail-item"><label>Repayment Period (Months):</label> <span>{{ formatDetail(record.LoanDetail.newLoanRequest.noOfInstallments || record.LoanDetail.newLoanRequest.loanTenure || record.NoOfInstallments) }}</span></div>
+                <div class="js-detail-item"><label>Start Date:</label> <span>{{ formatDateDetail(record.LoanDetail.newLoanRequest.loanStartMonth || record.RepaymentSchedule.repaymentStartDate) }}</span></div>
               </div>
-              <div class="js-detail-full" *ngIf="record.LoanDetail.remarks">
+              <div class="js-detail-full" *ngIf="record.LoanDetail.remarks || record.LoanDetail.newLoanRequest.purpose">
                 <label>Remarks:</label>
-                <p>{{ record.LoanDetail.remarks }}</p>
+                <p>{{ formatDetail(record.LoanDetail.remarks || record.LoanDetail.newLoanRequest.purpose) }}</p>
               </div>
             </div>
 
             <div class="js-detail-section">
-              <h3>Advance Detail</h3>
-              <div class="js-detail-grid">
-                <div class="js-detail-item"><label>Existing Advance:</label> <span>{{ formatDetail(record.AdvanceDetail.existingAdvance) }}</span></div>
-                <div class="js-detail-item"><label>Advance Acquired Date:</label> <span>{{ formatDetail(record.AdvanceDetail.advanceAcquiredDate) }}</span></div>
-                <div class="js-detail-item"><label>Advance Eligible Amount:</label> <span>{{ formatDetail(record.AdvanceDetail.advanceEligibleAmount) }}</span></div>
-                <div class="js-detail-item"><label>Previous Advance Purpose:</label> <span>{{ formatDetail(record.AdvanceDetail.previousAdvancePurpose) }}</span></div>
-                <div class="js-detail-item"><label>Advance Amount:</label> <span>{{ formatDetail(record.AdvanceDetail.advanceAmount) }}</span></div>
-                <div class="js-detail-item"><label>Advance Amount To Be Deducted This Month:</label> <span>{{ formatDetail(record.AdvanceDetail.advanceAmountToBeDeductedThisMonth) }}</span></div>
-                <div class="js-detail-item"><label>Advance Balance:</label> <span>{{ formatDetail(record.AdvanceDetail.advanceBalance) }}</span></div>
-                <div class="js-detail-item"><label>Purpose:</label> <span>{{ formatDetail(record.AdvanceDetail.newAdvanceRequest.purpose) }}</span></div>
-                <div class="js-detail-item"><label>Advance Amount Eligible:</label> <span>{{ formatDetail(record.AdvanceDetail.newAdvanceRequest.advanceAmountEligible) }}</span></div>
-                <div class="js-detail-item"><label>Advance Amount Requested:</label> <span>{{ formatDetail(record.AdvanceDetail.newAdvanceRequest.advanceAmountRequested) }}</span></div>
-              </div>
-              <div class="js-detail-full" *ngIf="record.AdvanceDetail.advanceRemarks">
-                <label>Advance Remarks:</label>
-                <p>{{ record.AdvanceDetail.advanceRemarks }}</p>
-              </div>
-            </div>
-
-            <div class="js-detail-section">
-              <h3>Repayment Schedule</h3>
-              <div class="repayment-schedule-table-wrap">
-                <table class="repayment-schedule-table">
-                  <tbody>
-                    <tr class="repayment-schedule-title-row">
-                      <th colspan="2">Loan Amorization Schedule</th>
-                    </tr>
-                    <tr>
-                      <th>Loan Amount</th>
-                      <td>{{ formatDetail(record.RepaymentSchedule.loanAmount || record.LoanDetail.newLoanRequest.loanAmountRequested || record.LoanDetail.loanAmount) }}</td>
-                    </tr>
-                    <tr>
-                      <th>Tenure</th>
-                      <td>{{ formatDetail(record.RepaymentSchedule.tenure || record.LoanDetail.newLoanRequest.loanTenure || record.LoanDetail.newLoanRequest.noOfInstallments) }}</td>
-                    </tr>
-                    <tr>
-                      <th>Installment Amount</th>
-                      <td>{{ formatDetail(record.RepaymentSchedule.installmentAmount || record.LoanDetail.newLoanRequest.installmentAmount || record.RepaymentSchedule.deductionAmount) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <div class="repayment-schedule-table-wrap">
-                <table class="repayment-schedule-table">
+              <h3>Previous Loan Information</h3>
+              <div class="view-previous-loan-table-wrap">
+                <table class="view-previous-loan-table">
                   <thead>
-                    <tr class="repayment-schedule-title-row">
-                      <th>Sr.</th>
-                      <th>Month</th>
-                      <th>Installment</th>
-                      <th>Balance</th>
+                    <tr>
+                      <th>#</th>
+                      <th>Loan Type</th>
+                      <th>Loan Amount (PKR)</th>
+                      <th>Paid Amount (PKR)</th>
+                      <th>Remaining Balance (PKR)</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr *ngFor="let row of record.RepaymentSchedule.schedule">
-                      <td>{{ row.sr }}</td>
-                      <td>{{ row.month }}</td>
-                      <td>{{ row.installment }}</td>
-                      <td>{{ row.balance }}</td>
-                      <td>{{ row.status }}</td>
+                    <tr *ngFor="let loan of viewPreviousLoans(); let i = index">
+                      <td>{{ i + 1 }}</td>
+                      <td>{{ loan.type }}</td>
+                      <td>{{ formatAmount(loan.amount) }}</td>
+                      <td>{{ formatAmount(loan.paid) }}</td>
+                      <td>{{ formatAmount(loan.balance) }}</td>
+                      <td>{{ loan.status }}</td>
                     </tr>
-                    <tr *ngIf="!record.RepaymentSchedule.schedule.length">
-                      <td colspan="5" class="repayment-schedule-empty">No repayment schedule available.</td>
+                    <tr *ngIf="viewPreviousLoans().length === 0">
+                      <td colspan="6" class="view-previous-loan-empty">No previous loan information available</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
-              <div class="js-detail-full" *ngIf="record.RepaymentSchedule.remarks">
-                <label>Remarks:</label>
-                <p>{{ record.RepaymentSchedule.remarks }}</p>
+              <div class="js-detail-full">
+                <label>Remaining Balance of Previous Loan:</label>
+                <p>PKR {{ formatAmount(viewPreviousLoanBalance()) }}</p>
               </div>
             </div>
             </ng-container>
