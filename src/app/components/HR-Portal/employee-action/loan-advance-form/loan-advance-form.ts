@@ -5,7 +5,12 @@ import { Router } from '@angular/router';
 import { ColumnResizeDirective } from '../../../../column-resize';
 import { PageToolbarComponent } from '../../../page-toolbar/page-toolbar';
 import { SidebarComponent, SidebarItem, SidebarSection } from '../../../sidebar/sidebar';
-import { LoanAdvanceRecord, LoanAdvancePayload, LoanAdvanceService } from '../../../../services/loan-advance.service';
+import {
+  LoanAdvanceJePreviewResponse,
+  LoanAdvancePayload,
+  LoanAdvanceRecord,
+  LoanAdvanceService,
+} from '../../../../services/loan-advance.service';
 import { AlertService } from '../../../../services/alert.service';
 import { formatApiErrorMessage } from '../../../../utils/api-error.util';
 import { buildCompactPageNumbers } from '../../../../utils/pagination.util';
@@ -132,6 +137,7 @@ export class LoanAdvanceFormComponent implements OnInit {
     { key: 'Department', label: 'Department', visible: true },
     { key: 'RequestDate', label: 'Request Date', visible: true },
     { key: 'Status', label: 'Status', visible: true },
+    { key: 'SapJeNumber', label: 'SAP JV No', visible: true },
     { key: 'LoanAmountRequested', label: 'Loan Amount Requested', visible: true },
     { key: 'AdvanceAmountRequested', label: 'Advance Amount Requested', visible: true },
     { key: 'NoOfInstallments', label: 'No. of Installments', visible: true },
@@ -176,6 +182,10 @@ export class LoanAdvanceFormComponent implements OnInit {
   readonly selectedRecord = signal<LoanAdvanceRecord | null>(null);
   readonly showJournalEntryDialog = signal(false);
   readonly selectedJournalEntryRecord = signal<LoanAdvanceRecord | null>(null);
+  readonly jeLoading = signal(false);
+  readonly jeError = signal('');
+  readonly jePreview = signal<LoanAdvanceJePreviewResponse | null>(null);
+  readonly postingSapId = signal<number | null>(null);
 
   get loanList(): LoanAdvanceRecord[] {
     return this.loanService.loans();
@@ -197,6 +207,7 @@ export class LoanAdvanceFormComponent implements OnInit {
           item.Department,
           item.RequestDate,
           item.Status,
+          item.SapJeNumber,
           item.LoanAmountRequested,
           item.AdvanceAmountRequested,
           item.NoOfInstallments,
@@ -319,18 +330,103 @@ export class LoanAdvanceFormComponent implements OnInit {
     });
   }
 
+  isPosted(record: LoanAdvanceRecord): boolean {
+    return (record.Status ?? '').trim().toLowerCase() === 'posted';
+  }
+
+  isRejected(record: LoanAdvanceRecord): boolean {
+    return (
+      (record.Status ?? '').trim().toLowerCase() === 'rejected' ||
+      (record.ApprovalStatus ?? '').trim().toLowerCase() === 'rejected'
+    );
+  }
+
   openJournalEntryDialog(record: LoanAdvanceRecord): void {
     this.selectedJournalEntryRecord.set(record);
+    this.jePreview.set(null);
+    this.jeError.set('');
+    this.jeLoading.set(true);
     this.showJournalEntryDialog.set(true);
+
+    if (!record.Id) {
+      this.jeError.set('Missing loan / advance record id.');
+      this.jeLoading.set(false);
+      return;
+    }
+
+    this.loanService.fetchLoanAdvanceJePreview(record.Id).subscribe({
+      next: (response) => {
+        this.jePreview.set(response);
+        this.jeLoading.set(false);
+      },
+      error: (error: unknown) => {
+        this.jeError.set(formatApiErrorMessage(error, 'Unable to load journal entry preview.'));
+        this.jeLoading.set(false);
+      },
+    });
   }
 
   closeJournalEntryDialog(): void {
     this.showJournalEntryDialog.set(false);
     this.selectedJournalEntryRecord.set(null);
+    this.jePreview.set(null);
+    this.jeError.set('');
+    this.jeLoading.set(false);
+  }
+
+  async postToSap(record: LoanAdvanceRecord): Promise<void> {
+    if (!record.Id || this.isPosted(record) || this.isRejected(record) || this.postingSapId() !== null) {
+      return;
+    }
+
+    const docLabel = record.DocumentNo && record.DocumentNo !== '—' ? record.DocumentNo : `#${record.Id}`;
+    const confirmed = await this.alertService.confirmWarning(
+      'Post Loan/Advance to SAP',
+      `Post ${docLabel} (${record.EmployeeName}) as a Journal Voucher in SAP B1?`,
+      'Post to SAP',
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    this.postingSapId.set(record.Id);
+    this.loanService.postLoanAdvanceToSap(record.Id).subscribe({
+      next: (response) => {
+        this.postingSapId.set(null);
+        const message =
+          response?.message ||
+          `${docLabel} posted to SAP${response?.sap_je_number ? ' (' + response.sap_je_number + ')' : ''}.`;
+        this.alertService.success('Posted to SAP', message);
+        this.loanService.fetchLoanAdvances().subscribe();
+
+        if (this.showJournalEntryDialog() && this.selectedJournalEntryRecord()?.Id === record.Id) {
+          this.openJournalEntryDialog({
+            ...record,
+            Status: 'posted',
+            SapJeNumber: response?.sap_je_number || record.SapJeNumber,
+          });
+        }
+      },
+      error: (error: unknown) => {
+        this.postingSapId.set(null);
+        void this.alertService.error(
+          'SAP Posting Failed',
+          formatApiErrorMessage(error, 'Failed to post Loan/Advance Journal Voucher to SAP.'),
+        );
+      },
+    });
   }
 
   onUpdate(record: LoanAdvanceRecord): void {
     if (!this.permissionService.assertCan(LOAN_ADVANCE_MODULE, 'update')) {
+      return;
+    }
+
+    if (this.isPosted(record)) {
+      this.alertService.warning(
+        'Locked',
+        `Cannot update ${record.DocumentNo}: already posted to SAP${record.SapJeNumber ? ' (' + record.SapJeNumber + ')' : ''}.`,
+      );
       return;
     }
 
@@ -355,6 +451,14 @@ export class LoanAdvanceFormComponent implements OnInit {
 
   async onDelete(record: LoanAdvanceRecord): Promise<void> {
     if (!this.permissionService.assertCan(LOAN_ADVANCE_MODULE, 'delete')) {
+      return;
+    }
+
+    if (this.isPosted(record)) {
+      this.alertService.warning(
+        'Locked',
+        `Cannot delete ${record.DocumentNo}: already posted to SAP${record.SapJeNumber ? ' (' + record.SapJeNumber + ')' : ''}.`,
+      );
       return;
     }
 

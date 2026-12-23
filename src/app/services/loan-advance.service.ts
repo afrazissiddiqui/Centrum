@@ -103,6 +103,11 @@ export interface LoanAdvanceRecord {
   Department: string;
   RequestDate: string;
   Status: string;
+  ApprovalStatus: string;
+  SapJeNumber: string;
+  SapVoucherBatch: string;
+  SapPostedAt: string;
+  SapErrorMessage: string;
   EmployeeNature: string;
   EmploymentType: string;
   Designation: string;
@@ -140,11 +145,69 @@ export interface LoanAdvanceResponse {
   data?: Record<string, unknown>;
 }
 
+export interface LoanAdvanceJeLine {
+  line_num: number;
+  gl_code: string;
+  gl_name: string;
+  cost_center: string | null;
+  debit: number;
+  credit: number;
+  memo?: string;
+}
+
+export interface LoanAdvanceJeValidation {
+  valid: boolean;
+  sap_checked: boolean;
+  errors: string[];
+  missing_gl_codes: string[];
+  missing_cost_centers: string[];
+}
+
+export interface LoanAdvanceJePreviewResponse {
+  status: boolean;
+  loan_advance_id: number;
+  document_no: string;
+  loan_status: string;
+  approval_status: string;
+  entry_type: string;
+  sap_object_type: string;
+  can_post: boolean;
+  is_balanced: boolean;
+  total_debit: number;
+  total_credit: number;
+  difference: number;
+  posting_date: string | null;
+  sap_je_number: string | null;
+  sap_voucher_batch: string | null;
+  sap_posted_at: string | null;
+  sap_error_message: string | null;
+  validation: LoanAdvanceJeValidation;
+  lines: LoanAdvanceJeLine[];
+}
+
+export interface LoanAdvancePostToSapPayload {
+  posting_date?: string;
+  document_date?: string;
+  due_date?: string;
+  remarks?: string;
+}
+
+export interface LoanAdvancePostToSapResponse {
+  status: boolean;
+  message: string;
+  sap_object_type?: string;
+  sap_voucher_batch?: string;
+  sap_je_number?: string;
+  data?: Record<string, unknown>;
+}
+
 const LOAN_ADVANCE_LIST_URL = publicApiUrl('loan-advance-list');
 const LOAN_ADVANCE_ADD_URL = apiUrl('loan-advance-add');
 const LOAN_ADVANCE_UPDATE_URL = apiUrl('loan-advance-update');
 const LOAN_ADVANCE_DETAIL_URL = apiUrl('loan-advance-detail');
 const LOAN_ADVANCE_DELETE_URL = apiUrl('loan-advance-delete');
+const LOAN_ADVANCE_JE_PREVIEW_URL = publicApiUrl('loan-advance-je-preview');
+const LOAN_ADVANCE_POST_SAP_BASE_URL = publicApiUrl('loan-advance');
 
 @Injectable({
   providedIn: 'root',
@@ -442,6 +505,22 @@ export class LoanAdvanceService {
     return this.http.delete<LoanAdvanceResponse>(`${LOAN_ADVANCE_DELETE_URL}/${identifier}`);
   }
 
+  fetchLoanAdvanceJePreview(id: string | number): Observable<LoanAdvanceJePreviewResponse> {
+    const identifier = encodeURIComponent(String(id));
+    return this.http.get<LoanAdvanceJePreviewResponse>(`${LOAN_ADVANCE_JE_PREVIEW_URL}/${identifier}`);
+  }
+
+  postLoanAdvanceToSap(
+    id: string | number,
+    payload: LoanAdvancePostToSapPayload = {},
+  ): Observable<LoanAdvancePostToSapResponse> {
+    const identifier = encodeURIComponent(String(id));
+    return this.http.post<LoanAdvancePostToSapResponse>(
+      `${LOAN_ADVANCE_POST_SAP_BASE_URL}/${identifier}/post-to-sap`,
+      payload,
+    );
+  }
+
   removeLoanRecord(record: LoanAdvanceRecord): void {
     this.loanList.update((list) => list.filter((item) => item.Id !== record.Id));
   }
@@ -543,6 +622,8 @@ export class LoanAdvanceService {
         obj['employeeId'] ||
         obj['employeeID'] ||
         obj['loan_amount_requested'] ||
+        obj['new_loan_amount_requested'] ||
+        obj['new_advance_amount_requested'] ||
         obj['loanAmountRequested'] ||
         obj['id'] ||
         obj['Id'] ||
@@ -788,11 +869,13 @@ export class LoanAdvanceService {
       loanAmountRequested: this.pickString([loanSource, item], [
         'loanAmountRequested',
         'loan_amount_requested',
+        'new_loan_amount_requested',
         'LoanAmountRequested',
       ]),
       installmentAmount: this.pickString([loanSource, item], [
         'installmentAmount',
         'installment_amount',
+        'new_loan_installment_amount',
         'InstallmentAmount',
         'loanInstallmentAmount',
         'loan_installment_amount',
@@ -801,10 +884,11 @@ export class LoanAdvanceService {
       noOfInstallments: this.pickString([loanSource, item], [
         'noOfInstallments',
         'no_of_installments',
+        'new_loan_no_of_installments',
         'NoOfInstallments',
       ]),
       loanEndMonth: this.pickString([loanSource, item], ['loanEndMonth', 'loan_end_month', 'LoanEndMonth']),
-      loanStartMonth: this.pickString([loanSource, item], ['loanStartMonth', 'loan_start_month', 'LoanStartMonth']),
+      loanStartMonth: this.pickString([loanSource, item], ['loanStartMonth', 'loan_start_month', 'new_loan_start_month', 'LoanStartMonth']),
       loanTenure: this.pickString([loanSource, item], ['loanTenure', 'loan_tenure', 'LoanTenure']),
       eligibleAmount: this.pickString([loanSource, item], [
         'eligibleAmount',
@@ -866,6 +950,7 @@ export class LoanAdvanceService {
       advanceAmountRequested: this.pickString([advanceSource, item], [
         'advanceAmountRequested',
         'advance_amount_requested',
+        'new_advance_amount_requested',
         'AdvanceAmountRequested',
       ]),
     };
@@ -1005,14 +1090,24 @@ export class LoanAdvanceService {
         'loan_purpose',
         'LoanPurpose',
       ]),
+      loanType: this.pickString([newLoanSource, loanSource, normalizedItem], [
+        'loanType',
+        'loan_type',
+        'LoanType',
+        'requestType',
+        'request_type',
+        'RequestType',
+      ]),
       loanAmountRequested: this.pickString([newLoanSource, loanSource, normalizedItem], [
         'loanAmountRequested',
         'loan_amount_requested',
+        'new_loan_amount_requested',
         'LoanAmountRequested',
       ]),
       installmentAmount: this.pickString([newLoanSource, loanSource, normalizedItem], [
         'installmentAmount',
         'installment_amount',
+        'new_loan_installment_amount',
         'InstallmentAmount',
         'loanInstallmentAmount',
         'loan_installment_amount',
@@ -1021,6 +1116,7 @@ export class LoanAdvanceService {
       noOfInstallments: this.pickString([newLoanSource, loanSource, normalizedItem], [
         'noOfInstallments',
         'no_of_installments',
+        'new_loan_no_of_installments',
         'NoOfInstallments',
       ]),
       loanEndMonth: this.pickString([newLoanSource, loanSource, normalizedItem], [
@@ -1031,6 +1127,7 @@ export class LoanAdvanceService {
       loanStartMonth: this.pickString([newLoanSource, loanSource, normalizedItem], [
         'loanStartMonth',
         'loan_start_month',
+        'new_loan_start_month',
         'LoanStartMonth',
       ]),
       loanTenure: this.pickString([newLoanSource, loanSource, normalizedItem], [
@@ -1108,6 +1205,7 @@ export class LoanAdvanceService {
       advanceAmountRequested: this.pickString([newAdvanceSource, advanceSource, normalizedItem], [
         'advanceAmountRequested',
         'advance_amount_requested',
+        'new_advance_amount_requested',
         'AdvanceAmountRequested',
       ]),
     };
@@ -1159,17 +1257,18 @@ export class LoanAdvanceService {
     const repaymentSchedule: LoanAdvanceRepaymentSchedule = {
       loanAmount: this.pickString(
         [repaymentSource, newLoanSource, loanSource, normalizedItem],
-        ['loanAmount', 'loan_amount', 'loanAmountRequested', 'loan_amount_requested'],
+        ['loanAmount', 'loan_amount', 'loanAmountRequested', 'loan_amount_requested', 'new_loan_amount_requested'],
       ),
       tenure: this.pickString(
         [repaymentSource, newLoanSource, loanSource, normalizedItem],
-        ['tenure', 'loanTenure', 'loan_tenure', 'noOfInstallments', 'no_of_installments'],
+        ['tenure', 'loanTenure', 'loan_tenure', 'noOfInstallments', 'no_of_installments', 'new_loan_no_of_installments'],
       ),
       installmentAmount: this.pickString(
         [repaymentSource, newLoanSource, loanSource, normalizedItem],
         [
           'installmentAmount',
           'installment_amount',
+          'new_loan_installment_amount',
           'deductionAmount',
           'deduction_amount',
         ],
@@ -1195,6 +1294,11 @@ export class LoanAdvanceService {
       Department: headerInfo.department || '—',
       RequestDate: headerInfo.requestDate || '—',
       Status: headerInfo.status || '—',
+      ApprovalStatus: this.pickString([normalizedItem], ['approval_status', 'approvalStatus', 'ApprovalStatus']),
+      SapJeNumber: this.pickString([normalizedItem], ['sap_je_number', 'sapJeNumber', 'SapJeNumber']),
+      SapVoucherBatch: this.pickString([normalizedItem], ['sap_voucher_batch', 'sapVoucherBatch', 'SapVoucherBatch']),
+      SapPostedAt: this.pickString([normalizedItem], ['sap_posted_at', 'sapPostedAt', 'SapPostedAt']),
+      SapErrorMessage: this.pickString([normalizedItem], ['sap_error_message', 'sapErrorMessage', 'SapErrorMessage']),
       EmployeeNature: headerInfo.employeeNature || '—',
       EmploymentType: headerInfo.employmentType || '—',
       Designation: headerInfo.designation || '—',
