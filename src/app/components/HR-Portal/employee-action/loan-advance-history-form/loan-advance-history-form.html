@@ -82,6 +82,15 @@
               <td colspan="10" style="text-align: center; padding: 24px;">No loan / advance history found.</td>
             </tr>
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="7">Total</td>
+              <td>{{ formatAmount(totalPaidAmount) }}</td>
+              <td>{{ formatAmount(totalRecivedAmount) }}</td>
+              <td>{{ formatAmount(totalRemainingBalance) }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
         </table>
       </div>
 

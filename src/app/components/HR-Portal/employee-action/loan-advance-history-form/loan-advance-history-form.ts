@@ -73,6 +73,17 @@ import { EMPLOYEE_ACTION_SIDEBAR_ITEMS, EMPLOYEE_ACTION_SIDEBAR_SECTIONS } from 
       min-width: 40px;
       width: 40px;
     }
+    :host .mountain-table tfoot td {
+      background: #eef4fa;
+      font-weight: 700;
+      border-top: 2px solid #b9c8da;
+    }
+    :host .mountain-table tfoot td:last-child {
+      position: sticky;
+      right: 0;
+      z-index: 11;
+      background: #eef4fa;
+    }
     :host .mountain-table th:last-child, :host .mountain-table td:last-child {
       position: sticky;
       right: 0;
@@ -260,6 +271,27 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   get paginatedList(): LoanAdvanceRecord[] {
     const start = (this.currentPage - 1) * this.pageSize;
     return this.filteredList.slice(start, start + this.pageSize);
+  }
+
+  get totalPaidAmount(): number {
+    return this.filteredList.reduce(
+      (total, record) => total + this.getAmount(this.getRequestedAmount(record)),
+      0,
+    );
+  }
+
+  get totalRecivedAmount(): number {
+    return this.filteredList.reduce(
+      (total, record) => total + this.getAmount(this.getPaidAmount(record)),
+      0,
+    );
+  }
+
+  get totalRemainingBalance(): number {
+    return this.filteredList.reduce(
+      (total, record) => total + this.getAmount(this.getBalance(record)),
+      0,
+    );
   }
 
   get totalPages(): number {
