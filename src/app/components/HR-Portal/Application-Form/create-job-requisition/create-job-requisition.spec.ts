@@ -107,6 +107,16 @@ describe('CreateJobRequisitionComponent validation', () => {
     expect(remuneration.childBenefit).toBe('2500');
   });
 
+  it('includes Extra Rate Day in the remuneration payload', () => {
+    (component as unknown as { extraRateDay: { set: (value: string) => void } }).extraRateDay.set('175.50');
+
+    const remuneration = (component as unknown as {
+      buildRemunerationPayload: () => { extraRateDay: string };
+    }).buildRemunerationPayload();
+
+    expect(remuneration.extraRateDay).toBe('175.50');
+  });
+
   it('disables and clears allowance values when allowances are not applicable', () => {
     const allowanceComponent = component as any;
     allowanceComponent.childBenefit.set('2500');

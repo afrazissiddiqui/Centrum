@@ -969,6 +969,13 @@
           </div>
 
           <div class="cjr-row">
+            <label>Extra Rate Day:</label>
+            <input type="number" min="0" step="any" [ngModel]="extraRateDay()"
+              (ngModelChange)="onExtraRateDayChange($event)" (keydown)="onDecimalKeyDown($event)"
+              (blur)="touch('extraRateDay')" />
+          </div>
+
+          <div class="cjr-row">
             <label>Overtime Rate:</label>
             <input type="number" min="0" step="any" [ngModel]="overtimeRate()"
               (ngModelChange)="onOvertimeRateChange($event)" (keydown)="onDecimalKeyDown($event)"

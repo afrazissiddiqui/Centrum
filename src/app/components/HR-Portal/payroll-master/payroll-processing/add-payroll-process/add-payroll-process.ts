@@ -1983,7 +1983,9 @@ export class AddPayrollProcessComponent implements OnInit {
                   this.parseAmount(remuneration?.maximumLoanCapacity ?? 0))),
       absent: this.payrollAbsentDaysByEmployee?.get(canonicalAttendanceKey(employeeCode)) ?? 0,
       extraWorkingDay: this.parseAmount(remuneration?.overTimeApplicable ?? 0),
-      rateExtraDay: this.parseAmount(remuneration?.eobiApplicable ?? 0),
+      rateExtraDay: this.parseAmount(
+        remuneration?.extraRateDay ?? remuneration?.eobiApplicable ?? 0,
+      ),
       costToCompany: 0,
       taxDeduction: 0,
       approved: this.approvalForEmployee(record.apiId ?? record.EmployeeCode),

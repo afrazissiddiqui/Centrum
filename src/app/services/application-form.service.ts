@@ -118,6 +118,7 @@ export interface ApplicationFormRemuneration {
   allowancesApplicable: string;
   cashSalaryPercentage: string;
   eobiApplicable: string;
+  extraRateDay?: string;
   socialSecurityApplicable: string;
   providentApplicable: string;
   fuelLimit: string;
@@ -363,6 +364,7 @@ export interface EmployeeProfileRemunerationPayload {
   overTimeApplicable: string;
   allowancesApplicable: string;
   eobiApplicable: string;
+  extraRateDay: string;
   socialSecurityApplicable: string;
   fuelLimit: string;
   medicalAllowances: string;
@@ -436,6 +438,7 @@ export interface EmployeeProfileAddPayload {
   overTimeApplicable: number | string;
   allowancesApplicable: number | string;
   eobiApplicable: boolean;
+  extraRateDay?: number | string;
   providentApplicable: boolean;
   socialSecurityApplicable: boolean;
   medicalAllowances: number | string;
@@ -1132,6 +1135,7 @@ export class ApplicationFormService {
       maximumLoanCapacity: maximumLoanCapacity.trim() || null,
       maximumAdvanceCapacity: toNullableApiNumber(remuneration.maximumAdvanceCapacity),
       overTimeApplicable: toApiNumber(remuneration.overTimeApplicable),
+      extraRateDay: toApiNumber(remuneration.extraRateDay ?? ''),
       allowancesApplicable: overtimeRate,
       eobiApplicable: allowancesAreApplicable,
       providentApplicable: toApiFlag(remuneration.providentApplicable),
@@ -1335,6 +1339,10 @@ export class ApplicationFormService {
       maximumLoanCapacity: payload.maximumLoanCapacity,
       maximumAdvanceCapacity: payload.maximumAdvanceCapacity,
       overTimeApplicable: payload.overTimeApplicable,
+      extraRateDay: payload.extraRateDay,
+      extra_rate_day: payload.extraRateDay,
+      rateExtraDay: payload.extraRateDay,
+      rate_extra_day: payload.extraRateDay,
       allowancesApplicable: payload.allowancesApplicable,
       allowances_applicable: payload.allowancesApplicable,
       eobiApplicable: payload.eobiApplicable,
@@ -2490,6 +2498,9 @@ export class ApplicationFormService {
         advancePercentAllowed: pickRem('advancePercentAllowed', 'advance_percent_allowed'),
         loanAmountAllowed: maximumLoanCapacity,
         overTimeApplicable,
+        extraRateDay:
+          pickRem('extraRateDay', 'extra_rate_day') ||
+          pickRem('rateExtraDay', 'rate_extra_day'),
         leaveType: pickRem('leaveType', 'leave_type'),
         leaveDays: asNumberString(pickRem('leaveDays', 'leave_days')),
         leavesAvailed: asNumberString(pickRem('leavesAvailed', 'leaves_availed')),
