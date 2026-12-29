@@ -58,8 +58,8 @@
               <th appColumnResize>Type</th>
               <th appColumnResize (click)="sortData('DocumentNo')" class="sortable-header">Document No</th>
               <th appColumnResize (click)="sortData('RequestDate')" class="sortable-header">Document Date</th>
-              <th appColumnResize>Original Amount</th>
               <th appColumnResize>Paid Amount</th>
+              <th appColumnResize>Recived Amount</th>
               <th appColumnResize>Remaining Balance</th>
               <th appColumnResize (click)="sortData('Status')" class="sortable-header">Status</th>
             </tr>
@@ -109,7 +109,7 @@
             </div>
             <div class="history-info-card">
               <span>Original Amount</span><strong>PKR {{ getModalOriginalAmount(record) }}</strong>
-              <span>Paid Amount</span><strong>PKR {{ getModalPaidAmount(record) }}</strong>
+              <span>Recived Amount</span><strong>PKR {{ getModalPaidAmount(record) }}</strong>
               <span>Remaining Balance</span><strong>PKR {{ getModalRemainingBalance(record) }}</strong>
             </div>
             <div class="history-status-card">

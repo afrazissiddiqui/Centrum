@@ -236,6 +236,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
   protected readonly dateOfJoining = signal('');
   protected readonly advancePercentAllowed = signal('');
   protected readonly overTimeApplicable = signal('0');
+  protected readonly extraRateDay = signal('0');
   protected readonly medicalAllowances = signal('');
   protected readonly childBenefit = signal('');
   protected readonly fuelAllowances = signal('');
@@ -588,6 +589,10 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
     this.onNumericOnlyChange(String(value ?? ''), this.overtimeRate);
   }
 
+  protected onExtraRateDayChange(value: string | number | null): void {
+    this.onNumericOnlyChange(String(value ?? ''), this.extraRateDay);
+  }
+
   protected onOverTimeApplicableChange(value: string | number | null): void {
     const text = String(value ?? '').trim();
     const numeric = Number(text);
@@ -681,6 +686,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
       advancePercentAllowed: this.advancePercentAllowed(),
       loanAmountAllowed: this.maximumLoanCapacity(),
       overTimeApplicable: this.overTimeApplicable(),
+      extraRateDay: this.extraRateDay(),
       leaveType: '',
       leaveDays: '',
       leavesAvailed: '',
@@ -2171,6 +2177,10 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
       this.updateMaximumAdvanceCapacityFromAdvancePercent();
     }
     this.overTimeApplicable.set(this.normalizeExtraWorkingDays(remuneration.overTimeApplicable));
+    this.extraRateDay.set(this.firstNonEmpty(
+      this.remunerationValue(remuneration.extraRateDay),
+      '0',
+    ));
     this.fuelAllowances.set(this.remunerationValue(remuneration.fuelAllowances));
     if (this.areAllowancesEnabled()) {
       this.childBenefit.set(this.remunerationValue(remuneration.childBenefit));
