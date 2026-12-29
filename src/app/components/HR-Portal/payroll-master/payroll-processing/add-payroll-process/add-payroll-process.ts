@@ -1904,17 +1904,17 @@ export class AddPayrollProcessComponent implements OnInit {
       ? liveDue.suggested_deduction
       : (this.loanPayrollDuesLoaded && hasAnyLoanRecord
           ? 0
-          : this.resolvePayrollLoanAdjustment(employeeCode, employeeName));
+          : this.resolvePayrollLoanAdjustment(employeeCode));
     const advanceDeduction = liveDue
       ? 0
       : (this.loanPayrollDuesLoaded && hasAnyLoanRecord
           ? 0
-          : this.resolvePayrollAdvanceDeduction(employeeCode, employeeName));
+          : this.resolvePayrollAdvanceDeduction(employeeCode));
     const originalLoanAdvanceAmount = liveDue
       ? liveDue.total_remaining_balance
       : (this.loanPayrollDuesLoaded && hasAnyLoanRecord
           ? 0
-          : this.resolvePayrollOriginalAmount(employeeCode, employeeName));
+          : this.resolvePayrollOriginalAmount(employeeCode));
 
     return this.recalculateRow({
       apiId: record.apiId ?? record.EmployeeCode,
@@ -2133,8 +2133,8 @@ export class AddPayrollProcessComponent implements OnInit {
     return Number.isFinite(numeric) && numeric > 0;
   }
 
-  private resolvePayrollLoanAdjustment(employeeCode: string, employeeName: string): number {
-    const loanRecord = this.findLoanAdvanceRecord(employeeCode, employeeName, false);
+  private resolvePayrollLoanAdjustment(employeeCode: string): number {
+    const loanRecord = this.findLoanAdvanceRecord(employeeCode, false);
     if (!loanRecord) {
       return 0;
     }
@@ -2147,10 +2147,10 @@ export class AddPayrollProcessComponent implements OnInit {
     );
   }
 
-  private resolvePayrollOriginalAmount(employeeCode: string, employeeName: string): number {
+  private resolvePayrollOriginalAmount(employeeCode: string): number {
     const records = [
-      this.findLoanAdvanceRecord(employeeCode, employeeName, false),
-      this.findLoanAdvanceRecord(employeeCode, employeeName, true),
+      this.findLoanAdvanceRecord(employeeCode, false),
+      this.findLoanAdvanceRecord(employeeCode, true),
     ]
       .filter((record): record is LoanAdvanceRecord => Boolean(record))
       .sort((left, right) => right.Id - left.Id);
@@ -2174,8 +2174,8 @@ export class AddPayrollProcessComponent implements OnInit {
     );
   }
 
-  private resolvePayrollAdvanceDeduction(employeeCode: string, employeeName: string): number {
-    const advanceRecord = this.findLoanAdvanceRecord(employeeCode, employeeName, true);
+  private resolvePayrollAdvanceDeduction(employeeCode: string): number {
+    const advanceRecord = this.findLoanAdvanceRecord(employeeCode, true);
     if (!advanceRecord) {
       return 0;
     }
@@ -2190,11 +2190,12 @@ export class AddPayrollProcessComponent implements OnInit {
 
   private findLoanAdvanceRecord(
     employeeCode: string,
-    employeeName: string,
     salaryAdvance: boolean,
   ): LoanAdvanceRecord | undefined {
     const normalizedCode = employeeCode.trim().toLowerCase();
-    const normalizedName = employeeName.trim().toLowerCase();
+    if (!normalizedCode) {
+      return undefined;
+    }
     const selectedPayrollMonth = this.getSelectedPayrollMonth();
 
     return [...this.loanAdvanceService.loans()]
@@ -2226,13 +2227,7 @@ export class AddPayrollProcessComponent implements OnInit {
         }
 
         const recordEmployeeCode = (record.EmployeeID || record.HeaderInfo.employeeID || '').trim().toLowerCase();
-        const recordEmployeeName = (record.EmployeeName || record.HeaderInfo.employeeName || '').trim().toLowerCase();
-        const matchesEmployee =
-          (normalizedCode && recordEmployeeCode === normalizedCode) ||
-          (!normalizedCode && normalizedName && recordEmployeeName === normalizedName) ||
-          (normalizedCode && recordEmployeeName === normalizedName);
-
-        if (!matchesEmployee) {
+        if (recordEmployeeCode !== normalizedCode) {
           return false;
         }
 

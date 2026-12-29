@@ -276,12 +276,59 @@ describe('AddPayrollProcessComponent profile mapping', () => {
       RepaymentSchedule: { loanAmount: '10000' },
     };
     Object.assign(component, {
-      findLoanAdvanceRecord: (_code: string, _name: string, salaryAdvance: boolean) =>
+      findLoanAdvanceRecord: (_code: string, salaryAdvance: boolean) =>
         salaryAdvance ? undefined : loanRecord,
       parseAmount: (value: string | number) => Number(value) || 0,
     });
 
-    expect(component.resolvePayrollOriginalAmount('Emp-000000003', 'MATEEN')).toBe(10000);
+    expect(component.resolvePayrollOriginalAmount('Emp-000000003')).toBe(10000);
+  });
+
+  it('matches loan history by employee code when another employee has the same name', () => {
+    const component = Object.create(AddPayrollProcessComponent.prototype) as any;
+    const records = [
+      {
+        Id: 2,
+        EmployeeID: 'EMP-002',
+        EmployeeName: 'Alex Smith',
+        PayrollMonth: '2026-11',
+        LoanDetail: {
+          existingLoan: '',
+          loanAmount: '',
+          loanAmountDeductedTillNow: '',
+          newLoanRequest: { loanAmountRequested: '20000', installmentAmount: '' },
+        },
+        AdvanceDetail: { existingAdvance: '', advanceAmount: '', advanceAmountToBeDeductedThisMonth: '', newAdvanceRequest: { advanceAmountRequested: '' } },
+        LoanAmountRequested: '20000',
+        LoanInstallmentAmount: '',
+        RepaymentSchedule: { loanAmount: '', installmentAmount: '', deductionAmount: '' },
+        HeaderInfo: { employeeID: 'EMP-002', employeeName: 'Alex Smith', payrollMonth: '2026-11' },
+      },
+      {
+        Id: 1,
+        EmployeeID: 'EMP-001',
+        EmployeeName: 'Alex Smith',
+        PayrollMonth: '2026-11',
+        LoanDetail: {
+          existingLoan: '',
+          loanAmount: '',
+          loanAmountDeductedTillNow: '',
+          newLoanRequest: { loanAmountRequested: '10000', installmentAmount: '' },
+        },
+        AdvanceDetail: { existingAdvance: '', advanceAmount: '', advanceAmountToBeDeductedThisMonth: '', newAdvanceRequest: { advanceAmountRequested: '' } },
+        LoanAmountRequested: '10000',
+        LoanInstallmentAmount: '',
+        RepaymentSchedule: { loanAmount: '', installmentAmount: '', deductionAmount: '' },
+        HeaderInfo: { employeeID: 'EMP-001', employeeName: 'Alex Smith', payrollMonth: '2026-11' },
+      },
+    ];
+    Object.assign(component, {
+      loanAdvanceService: { loans: () => records },
+      selectedYear: () => 2026,
+      selectedMonth: () => 11,
+    });
+
+    expect(component.findLoanAdvanceRecord('EMP-001', false)?.Id).toBe(1);
   });
 });
 
