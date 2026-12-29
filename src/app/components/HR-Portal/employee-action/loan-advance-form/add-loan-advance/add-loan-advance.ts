@@ -283,11 +283,11 @@ export class AddLoanAdvanceComponent implements OnInit {
         loanEndingDate: '',
         previousInstallmentAmount: '',
         previousLoanPurpose: this.previousLoans().map((loan) => loan.type).join(', '),
-        loanAmount: this.formatAmount(this.previousLoanBalance()),
-        loanAmountDeductedTillNow: this.formatAmount(
-          this.previousLoans().reduce((total, loan) => total + loan.paid, 0),
-        ),
-        loanBalance: this.formatAmount(this.previousLoanBalance()),
+        loanAmount: this.previousLoanBalance().toFixed(2),
+        loanAmountDeductedTillNow: this.previousLoans()
+          .reduce((total, loan) => total + loan.paid, 0)
+          .toFixed(2),
+        loanBalance: this.previousLoanBalance().toFixed(2),
         newLoanRequest: {
           purpose: this.remarks(),
           loanType: this.loanType(),
