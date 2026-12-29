@@ -15,7 +15,7 @@ import {
   TableFilterService,
 } from '../../table-filter';
 
-type EmployeeActionDataColumnKey = Exclude<keyof ApplicationFormRecord, 'selected' | 'detail'>;
+type EmployeeActionDataColumnKey = Exclude<keyof ApplicationFormRecord, 'selected' | 'detail' | 'attendanceCodes'>;
 
 @Component({
   selector: 'app-employee-action',
@@ -106,6 +106,16 @@ export class EmployeeActionComponent implements OnInit {
       const valueA = a[this.sortColumn];
       const valueB = b[this.sortColumn];
       if (valueA === undefined || valueB === undefined) return 0;
+      if (this.sortColumn === 'EmployeeCode') {
+        const strA = String(valueA ?? '').trim();
+        const strB = String(valueB ?? '').trim();
+        const numA = /^\d+$/.test(strA) ? Number(strA) : Number.NaN;
+        const numB = /^\d+$/.test(strB) ? Number(strB) : Number.NaN;
+        const cmp = !Number.isNaN(numA) && !Number.isNaN(numB)
+          ? numA - numB
+          : strA.localeCompare(strB, undefined, { numeric: true, sensitivity: 'base' });
+        return this.sortDirection === 'asc' ? cmp : -cmp;
+      }
       if (valueA > valueB) return this.sortDirection === 'asc' ? 1 : -1;
       if (valueA < valueB) return this.sortDirection === 'asc' ? -1 : 1;
       return 0;

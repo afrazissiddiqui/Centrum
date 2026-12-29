@@ -160,8 +160,11 @@ export function dashboardUnannouncedLeaveEvents(
 ): CompanyCalendarEvent[] {
   const normalizeEmployeeCode = (value: string): string => {
     const normalized = canonicalizeEmployeeCodeValue(value).trim().toLowerCase();
-    const numericCode = normalized.match(/^(?:emp[-\s]?)?(\d+)$/)?.[1];
-    return numericCode ? `emp-${numericCode.padStart(8, '0')}` : normalized;
+    const empPrefixed = normalized.match(/^emp[-\s]?(\d+)$/)?.[1];
+    if (empPrefixed) {
+      return `emp-${empPrefixed.padStart(8, '0')}`;
+    }
+    return /^\d+$/.test(normalized) ? `num-${normalized.padStart(8, '0')}` : normalized;
   };
   const normalizedEmployeeCode = normalizeEmployeeCode(employeeCode);
   const employeeKey = employeeCode.toLowerCase();

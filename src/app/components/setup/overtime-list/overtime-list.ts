@@ -233,15 +233,13 @@ export class OvertimeListComponent implements OnInit {
     );
     const selectedProfiles = new Map<string, ApplicationFormRecord>();
     for (const employee of employees) {
+      // Never match Laravel apiId (MySQL PK) or userId against EmployeeCode to avoid cross-employee salary mixups
       const identifiers = [
         employee.EmployeeCode,
-        employee.apiId ?? '',
-        employee.userId ?? '',
         employee.ExtEmpNo ?? '',
         employee.detail?.loginDetails?.employeeCode ?? '',
-        employee.detail?.loginDetails?.userId ?? '',
       ].map((identifier) => this.normalizeEmployeeIdentifier(identifier));
-      const isNeeded = identifiers.some((identifier) => neededEmployeeKeys.has(identifier));
+      const isNeeded = identifiers.some((identifier) => identifier && neededEmployeeKeys.has(identifier));
       const grossSalary = Number(employee.detail?.remuneration?.basicSalary.replace(/,/g, '').trim());
       if (isNeeded && (!Number.isFinite(grossSalary) || grossSalary <= 0) && employee.apiId) {
         selectedProfiles.set(employee.apiId, employee);
@@ -259,11 +257,8 @@ export class OvertimeListComponent implements OnInit {
       if (Number.isFinite(grossSalary) && grossSalary > 0) {
         const identifiers = [
           employee.EmployeeCode,
-          employee.apiId ?? '',
-          employee.userId ?? '',
           employee.ExtEmpNo ?? '',
           employee.detail?.loginDetails?.employeeCode ?? '',
-          employee.detail?.loginDetails?.userId ?? '',
         ];
         for (const identifier of identifiers) {
           const key = this.normalizeEmployeeIdentifier(identifier);
@@ -277,9 +272,12 @@ export class OvertimeListComponent implements OnInit {
   }
 
   private normalizeEmployeeIdentifier(value: string): string {
-    const canonical = canonicalizeEmployeeCodeValue(value).toLocaleLowerCase();
-    const employeeCode = canonical.match(/^emp[-\s]?0*(\d+)$/i);
-    return employeeCode ? `emp-${Number(employeeCode[1])}` : canonical;
+    const canonical = canonicalizeEmployeeCodeValue(value).trim().toLocaleLowerCase();
+    const empPrefixed = canonical.match(/^emp[-\s]?0*(\d+)$/i);
+    if (empPrefixed) {
+      return `emp-${Number(empPrefixed[1])}`;
+    }
+    return /^\d+$/.test(canonical) ? `num-${Number(canonical)}` : canonical;
   }
 
   onSearchChange(value: string): void {

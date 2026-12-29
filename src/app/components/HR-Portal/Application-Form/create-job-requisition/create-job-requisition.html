@@ -1189,13 +1189,34 @@
         <div class="cjr-personal-col">
           <div class="cjr-row">
             <label>Employee Code:</label>
-            <input type="text" [ngModel]="employeeCode()" readonly placeholder="e.g. Emp-00003292" />
+            <div style="display: flex; flex-direction: column; gap: 4px; width: 100%;">
+              <input
+                type="text"
+                [ngModel]="employeeCode()"
+                readonly
+                tabindex="-1"
+                placeholder="e.g. 106"
+                style="background: #f1f5f9; color: #475569; border-color: #cbd5e1; cursor: not-allowed;"
+              />
+              <small style="font-size: 11px; color: #64748b; line-height: 1.3;">
+                Auto-generated (read-only) — linked with SAP, attendance, and payroll.
+              </small>
+            </div>
           </div>
 
           <div class="cjr-row">
             <label>Legacy Code:</label>
-            <input type="text" [ngModel]="legacyCode()" (ngModelChange)="legacyCode.set($event)"
-              placeholder="Legacy code" />
+            <div style="display: flex; flex-direction: column; gap: 4px; width: 100%;">
+              <input
+                type="text"
+                [ngModel]="legacyCode()"
+                (ngModelChange)="legacyCode.set($event)"
+                placeholder="e.g. ZKBioTime emp_code"
+              />
+              <small style="font-size: 11px; color: #64748b; line-height: 1.3;">
+                Optional: Enter the biometric machine emp_code if different from Employee Code (auto-matched). For multiple codes, link them via <strong>Attendance Management → Biometric Codes</strong>.
+              </small>
+            </div>
           </div>
 
           <div class="cjr-row">

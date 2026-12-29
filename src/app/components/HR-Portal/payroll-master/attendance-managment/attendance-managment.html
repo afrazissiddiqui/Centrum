@@ -84,13 +84,13 @@
         </ng-container>
 
         <div class="attendance-query-bar__group attendance-query-bar__group--employee">
-          <label for="attendance-user-id">User ID (optional)</label>
+          <label for="attendance-user-id">Employee Code (optional)</label>
           <input
             id="attendance-user-id"
             class="attendance-control"
             type="text"
             [(ngModel)]="userId"
-            placeholder="e.g. 00000003"
+            placeholder="e.g. 6 or 97"
             (ngModelChange)="onDateRangeCriteriaChange()"
           />
         </div>
@@ -103,6 +103,17 @@
         >
           <ui5-icon name="refresh" class="attendance-btn-icon" aria-hidden="true"></ui5-icon>
           {{ loading() ? 'Loading…' : 'Load Attendance' }}
+        </button>
+
+        <button
+          type="button"
+          class="attendance-settings-btn"
+          style="width: auto; padding: 0 12px; gap: 6px; display: inline-flex; align-items: center;"
+          (click)="openBiometricModal()"
+          title="Map multiple ZKBioTime device codes per employee"
+        >
+          <ui5-icon name="machine" aria-hidden="true"></ui5-icon>
+          <span>Biometric Codes</span>
         </button>
       </div>
     </section>
@@ -640,12 +651,12 @@
         <div class="attendance-detail-section attendance-detail-section--identity">
           <h3>Summary</h3>
           <div class="js-detail-grid">
-            <div class="js-detail-item"><label>User ID:</label> <span class="attendance-employee-chip">{{ record.EmployeeId }}</span></div>
+            <div class="js-detail-item"><label>Employee Code:</label> <span class="attendance-employee-chip">{{ record.EmployeeId }}</span></div>
             <div class="js-detail-item"><label>Employee Name:</label> <span>{{ record.EmployeeName || '—' }}</span></div>
             <div class="js-detail-item"><label>Date:</label> <span class="attendance-time-value">{{ formatAttendanceDate(record.AttendanceDate) }}</span></div>
             <div class="js-detail-item">
               <label>Status:</label>
-              <span class="attendance-status" [ngClass]="getStatusClass(record.AttendanceStatus)">{{ record.AttendanceStatus }}</span>
+              <span class="attendance-status" [ngClass]="getStatusClass(record.AttendanceStatus)" style="display: inline-flex; width: fit-content;">{{ record.AttendanceStatus }}</span>
             </div>
           </div>
         </div>
@@ -657,6 +668,10 @@
             <div class="js-detail-item"><label>Working Hours:</label> <span>{{ record.WorkingHours || formatWorkingDuration(record.WorkingMinutes) }}</span></div>
             <div class="js-detail-item"><label>In Device:</label> <span class="attendance-device-chip">{{ record.PunchInDevice || '—' }}</span></div>
             <div class="js-detail-item"><label>Out Device:</label> <span class="attendance-device-chip">{{ record.PunchOutDevice || '—' }}</span></div>
+            <div class="js-detail-item" *ngIf="isCrossBranch(record)">
+              <label>Movement:</label>
+              <span style="display: inline-flex; width: fit-content; background: #dbeafe; color: #1e40af; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;">Cross-Branch</span>
+            </div>
             <div class="js-detail-item"><label>Total Punches:</label> <span>{{ record.PunchCount }}</span></div>
           </div>
         </div>
@@ -669,7 +684,8 @@
                   <th>#</th>
                   <th>Time</th>
                   <th>Role</th>
-                  <th>Device</th>
+                  <th>Device / Terminal</th>
+                  <th>ZK Code</th>
                 </tr>
               </thead>
               <tbody>
@@ -678,10 +694,11 @@
                   <td>{{ formatAttendanceTime(punch.PunchDatetime) }}</td>
                   <td>
                     <span class="attendance-punch-role" [class.attendance-punch-role--in]="pi === 0" [class.attendance-punch-role--out]="pi === record.Punches.length - 1 && record.Punches.length > 1">
-                      {{ pi === 0 ? 'Punch In' : (pi === record.Punches.length - 1 && record.Punches.length > 1 ? 'Punch Out' : 'Punch') }}
+                      {{ pi === 0 ? 'Punch In' : (pi === record.Punches.length - 1 && record.Punches.length > 1 ? 'Punch Out' : 'Mid Punch') }}
                     </span>
                   </td>
                   <td>{{ punch.DeviceNo || '—' }}</td>
+                  <td>{{ punch.RawEmpCode || '—' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -742,5 +759,139 @@
         </div>
       </form>
     </section>
+  </div>
+
+  <div class="dialog-backdrop" *ngIf="showBiometricModal()" (click)="closeBiometricModal()"></div>
+  <div class="attendance-detail-modal js-detail-modal" *ngIf="showBiometricModal()" style="width: min(920px, 95vw);">
+    <div class="attendance-detail-modal__header js-modal-header">
+      <h2>Multi-Machine Biometric Code Mapping</h2>
+      <button type="button" class="js-close-modal attendance-close-btn" (click)="closeBiometricModal()" aria-label="Close">
+        <ui5-icon name="decline"></ui5-icon>
+      </button>
+    </div>
+    <div class="js-modal-body" style="display: flex; flex-direction: column; gap: 16px;">
+      <div *ngIf="biometricError()" style="padding: 10px 12px; border-radius: 6px; background: #fee2e2; color: #991b1b; font-size: 13px;">
+        {{ biometricError() }}
+      </div>
+
+      <div class="attendance-detail-section" *ngIf="zkTerminals().length > 0">
+        <h3>Connected ZKBioTime Terminals ({{ zkTerminals().length }})</h3>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <span *ngFor="let term of zkTerminals()" style="background: #eef4ff; color: #1e40af; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;">
+            #{{ term.id }} · {{ term.alias || term.sn }} ({{ term.ip_address }})
+          </span>
+        </div>
+      </div>
+
+      <div class="attendance-detail-section">
+        <h3>Add / Link Biometric Code Manually</h3>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end;">
+          <div>
+            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px;">ZKBioTime Code</label>
+            <input type="text" class="attendance-control" style="width: 140px;" [(ngModel)]="manualZkCode" placeholder="e.g. 19" />
+          </div>
+          <div style="flex: 1; min-width: 220px;">
+            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px;">Centrum Employee</label>
+            <select class="attendance-control" style="width: 100%;" [(ngModel)]="manualProfileId">
+              <option value="">— Select Employee —</option>
+              <option *ngFor="let emp of zkEmployees()" [value]="emp.id">
+                {{ emp.personName }} ({{ emp.employeeCode }})
+              </option>
+            </select>
+          </div>
+          <div>
+            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px;">Branch / Machine (Optional)</label>
+            <input type="text" class="attendance-control" style="width: 160px;" [(ngModel)]="manualBranchLabel" placeholder="e.g. CHS MB" />
+          </div>
+          <button type="button" class="attendance-load-btn" [disabled]="biometricSaving()" (click)="mapManualCode()">
+            {{ biometricSaving() ? 'Saving…' : 'Save & Re-Sync' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="attendance-detail-section">
+        <h3>Unmatched ZKBioTime Codes ({{ zkUnmatchedCodes().length }})</h3>
+        <p *ngIf="biometricLoading()">Loading ZKBioTime codes…</p>
+        <div *ngIf="!biometricLoading() && zkUnmatchedCodes().length === 0" style="color: #166534; font-size: 13px;">
+          All ZKBioTime codes are mapped to Centrum employees.
+        </div>
+        <table *ngIf="!biometricLoading() && zkUnmatchedCodes().length > 0" class="attendance-punch-log__table">
+          <thead>
+            <tr>
+              <th>ZK Code</th>
+              <th>ZK Name</th>
+              <th>Punches</th>
+              <th>Link To Employee</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of zkUnmatchedCodes()">
+              <td><strong>{{ item.zk_emp_code }}</strong></td>
+              <td>{{ item.zk_name || '—' }}</td>
+              <td>{{ item.punch_count }}</td>
+              <td>
+                <select class="attendance-control" style="width: 100%; min-width: 200px;" [(ngModel)]="selectedProfileByZkCode[item.zk_emp_code]">
+                  <option value="">— Select Employee —</option>
+                  <option *ngFor="let emp of zkEmployees()" [value]="emp.id">
+                    {{ emp.personName }} ({{ emp.employeeCode }})
+                  </option>
+                </select>
+              </td>
+              <td>
+                <button type="button" class="attendance-view-btn" [disabled]="biometricSaving()" (click)="mapUnmatchedCode(item)">Map</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="attendance-detail-section" *ngIf="zkDuplicateNames().length > 0">
+        <h3>Duplicate Names Detected in ZKBioTime ({{ zkDuplicateNames().length }})</h3>
+        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px;">
+          <div *ngFor="let grp of zkDuplicateNames()" style="background: #fef3c7; color: #92400e; padding: 6px 10px; border-radius: 6px;">
+            <strong>{{ grp.name }}:</strong>
+            <span *ngFor="let e of grp.entries; let last = last">
+              Code <strong>{{ e.zk_emp_code }}</strong> ({{ e.punch_count }} punches{{ e.mapped_profile_id ? ', mapped' : ', unmapped' }})<span *ngIf="!last"> · </span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="attendance-detail-section">
+        <h3>Active Custom Mappings ({{ biometricMappings().length }})</h3>
+        <div *ngIf="biometricMappings().length === 0" style="color: #64748b; font-size: 13px;">
+          No custom multi-code mappings added yet.
+        </div>
+        <table *ngIf="biometricMappings().length > 0" class="attendance-punch-log__table">
+          <thead>
+            <tr>
+              <th>ZK Code</th>
+              <th>Employee</th>
+              <th>Portal Code</th>
+              <th>Branch / Label</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let m of biometricMappings()">
+              <td><strong>{{ m.zk_emp_code }}</strong></td>
+              <td>{{ m.employee_profile?.personName || ('#' + m.employee_profile_id) }}</td>
+              <td>{{ m.employee_profile?.employeeCode || '—' }}</td>
+              <td>{{ m.branch_label || '—' }}</td>
+              <td>
+                <button type="button" class="delete-btn" style="padding: 3px 10px;" (click)="removeMapping(m)">Remove</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="js-modal-footer" style="display: flex; justify-content: space-between;">
+      <button type="button" class="attendance-load-btn" [disabled]="biometricSyncing()" (click)="resyncAttendance()">
+        {{ biometricSyncing() ? 'Syncing…' : 'Re-Sync Selected Dates' }}
+      </button>
+      <button type="button" class="btn-secondary" (click)="closeBiometricModal()">Close</button>
+    </div>
   </div>
 </div>

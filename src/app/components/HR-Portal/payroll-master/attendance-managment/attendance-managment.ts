@@ -21,6 +21,11 @@ import {
   AttendanceQueryMode,
   AttendanceRawPunchUpdatePayload,
   AttendanceSlotRef,
+  EmployeeAttendanceCodeMapping,
+  ZkDuplicateNameGroup,
+  ZkEmployeeSummary,
+  ZkTerminalItem,
+  ZkUnmatchedCodeItem,
   formatIsoDate,
   formatPunchDate,
   formatPunchTime,
@@ -257,6 +262,20 @@ export class AttendanceManagmentComponent implements OnInit {
   readonly selectedDateRangeRecords = signal<AttendanceDailyRecord[]>([]);
   readonly pageRecords = signal<AttendanceDailyRecord[]>([]);
   readonly updatingAttendance = signal(false);
+  readonly showBiometricModal = signal(false);
+  readonly biometricLoading = signal(false);
+  readonly biometricSaving = signal(false);
+  readonly biometricSyncing = signal(false);
+  readonly biometricError = signal('');
+  readonly biometricMappings = signal<EmployeeAttendanceCodeMapping[]>([]);
+  readonly zkUnmatchedCodes = signal<ZkUnmatchedCodeItem[]>([]);
+  readonly zkTerminals = signal<ZkTerminalItem[]>([]);
+  readonly zkDuplicateNames = signal<ZkDuplicateNameGroup[]>([]);
+  readonly zkEmployees = signal<ZkEmployeeSummary[]>([]);
+  selectedProfileByZkCode: Record<string, string> = {};
+  manualZkCode = '';
+  manualProfileId = '';
+  manualBranchLabel = '';
 
   @ViewChild('tableScroll') private tableScroll?: ElementRef<HTMLDivElement>;
 
@@ -306,14 +325,14 @@ export class AttendanceManagmentComponent implements OnInit {
   readonly branchOptions = GL_ACCOUNT_BRANCH_OPTIONS;
 
   readonly columns: Array<{ key: AttendanceColumnKey; label: string; visible: boolean }> = [
-    { key: 'EmployeeId', label: 'User ID', visible: true },
+    { key: 'EmployeeId', label: 'Employee Code', visible: true },
     { key: 'EmployeeName', label: 'Employee Name', visible: true },
     { key: 'AttendanceDate', label: 'Date', visible: true },
     { key: 'PunchIn', label: 'Punch In', visible: true },
     { key: 'PunchOut', label: 'Punch Out', visible: true },
     { key: 'WorkingHours', label: 'Working Hours', visible: true },
-    { key: 'PunchInDevice', label: 'In Device', visible: false },
-    { key: 'PunchOutDevice', label: 'Out Device', visible: false },
+    { key: 'PunchInDevice', label: 'In Device', visible: true },
+    { key: 'PunchOutDevice', label: 'Out Device', visible: true },
     { key: 'PunchCount', label: 'Punches', visible: false },
     { key: 'AttendanceStatus', label: 'Status', visible: true },
   ];
@@ -529,7 +548,7 @@ export class AttendanceManagmentComponent implements OnInit {
   }
 
   get currentQueryLabel(): string {
-    const userSuffix = this.userId.trim() ? ` · User ${this.userId.trim()}` : '';
+    const userSuffix = this.userId.trim() ? ` · Code ${this.userId.trim()}` : '';
     switch (this.queryMode) {
       case 'today':
         return `Today${userSuffix}`;
@@ -610,6 +629,139 @@ export class AttendanceManagmentComponent implements OnInit {
 
   closeDialog(): void {
     this.showDialog = false;
+  }
+
+  isCrossBranch(record: AttendanceDailyRecord | null | undefined): boolean {
+    if (!record) return false;
+    const inDev = (record.PunchInDevice ?? '').trim().toLowerCase();
+    const outDev = (record.PunchOutDevice ?? '').trim().toLowerCase();
+    return !!inDev && !!outDev && inDev !== outDev;
+  }
+
+  openBiometricModal(): void {
+    this.showBiometricModal.set(true);
+    this.loadBiometricModalData();
+  }
+
+  closeBiometricModal(): void {
+    this.showBiometricModal.set(false);
+    this.biometricError.set('');
+  }
+
+  private loadBiometricModalData(): void {
+    this.biometricLoading.set(true);
+    this.biometricError.set('');
+
+    this.attendanceService.fetchAttendanceCodeMappings().subscribe({
+      next: (res) => this.biometricMappings.set(res?.data ?? []),
+      error: () => this.biometricMappings.set([]),
+    });
+
+    this.attendanceService.fetchZkUnmatchedCodes().subscribe({
+      next: (res) => {
+        this.zkTerminals.set(res?.data?.terminals ?? []);
+        this.zkUnmatchedCodes.set(res?.data?.unmatched_codes ?? []);
+        this.zkDuplicateNames.set(res?.data?.duplicate_names ?? []);
+        this.zkEmployees.set(res?.data?.employees ?? []);
+        this.biometricLoading.set(false);
+      },
+      error: (error: unknown) => {
+        this.biometricError.set(formatApiErrorMessage(error, 'Failed to load ZKBioTime codes.'));
+        this.biometricLoading.set(false);
+      },
+    });
+  }
+
+  private currentSyncRange(): { fromDate: string; toDate: string } {
+    if (this.queryMode === 'dateRange') {
+      return { fromDate: this.fromDate, toDate: this.toDate };
+    }
+    const target = this.queryMode === 'date' ? this.selectedDate : formatIsoDate(new Date());
+    return { fromDate: target, toDate: target };
+  }
+
+  mapUnmatchedCode(item: ZkUnmatchedCodeItem): void {
+    const profileId = Number(this.selectedProfileByZkCode[item.zk_emp_code] || 0);
+    if (!profileId) {
+      void this.alertService.warning('Select Employee', `Please choose a Centrum employee for ZKBioTime code '${item.zk_emp_code}'.`);
+      return;
+    }
+    this.saveBiometricCode(item.zk_emp_code, profileId, '');
+  }
+
+  mapManualCode(): void {
+    const zkCode = this.manualZkCode.trim();
+    const profileId = Number(this.manualProfileId || 0);
+    if (!zkCode || !profileId) {
+      void this.alertService.warning('Missing Fields', 'Please enter a ZKBioTime code and select an employee.');
+      return;
+    }
+    this.saveBiometricCode(zkCode, profileId, this.manualBranchLabel.trim());
+  }
+
+  private saveBiometricCode(zkEmpCode: string, employeeProfileId: number, branchLabel: string): void {
+    if (this.biometricSaving()) return;
+    this.biometricSaving.set(true);
+    const range = this.currentSyncRange();
+
+    this.attendanceService.saveAttendanceCodeMapping({
+      employee_profile_id: employeeProfileId,
+      zk_emp_code: zkEmpCode,
+      branch_label: branchLabel || null,
+      resync_from_date: range.fromDate,
+      resync_to_date: range.toDate,
+    }).subscribe({
+      next: (res) => {
+        this.biometricSaving.set(false);
+        this.manualZkCode = '';
+        this.manualProfileId = '';
+        this.manualBranchLabel = '';
+        delete this.selectedProfileByZkCode[zkEmpCode];
+        this.alertService.success('Mapped', res.message || `Code '${zkEmpCode}' mapped successfully.`);
+        this.loadBiometricModalData();
+        this.loadRecords();
+      },
+      error: (error: unknown) => {
+        this.biometricSaving.set(false);
+        void this.alertService.error('Mapping Failed', formatApiErrorMessage(error, 'Failed to map biometric code.'));
+      },
+    });
+  }
+
+  async removeMapping(mapping: EmployeeAttendanceCodeMapping): Promise<void> {
+    const confirmed = await this.alertService.confirmWarning(
+      'Remove Mapping',
+      `Remove ZKBioTime code '${mapping.zk_emp_code}' from ${mapping.employee_profile?.personName || 'this employee'}?`,
+      'Remove',
+    );
+    if (!confirmed) return;
+
+    this.attendanceService.deleteAttendanceCodeMapping(mapping.id).subscribe({
+      next: () => {
+        this.alertService.success('Removed', 'Biometric code mapping removed.');
+        this.loadBiometricModalData();
+      },
+      error: (error: unknown) => {
+        void this.alertService.error('Remove Failed', formatApiErrorMessage(error, 'Failed to remove mapping.'));
+      },
+    });
+  }
+
+  resyncAttendance(): void {
+    if (this.biometricSyncing()) return;
+    const range = this.currentSyncRange();
+    this.biometricSyncing.set(true);
+    this.attendanceService.syncZkAttendance(range.fromDate, range.toDate).subscribe({
+      next: (res) => {
+        this.biometricSyncing.set(false);
+        this.alertService.success('Synced', res.message || 'Attendance synced from ZKBioTime.');
+        this.loadRecords();
+      },
+      error: (error: unknown) => {
+        this.biometricSyncing.set(false);
+        void this.alertService.error('Sync Failed', formatApiErrorMessage(error, 'ZKBioTime sync failed.'));
+      },
+    });
   }
 
   sortData(column: AttendanceColumnKey): void {

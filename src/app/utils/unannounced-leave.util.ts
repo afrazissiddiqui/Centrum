@@ -6,8 +6,11 @@ const UNANNOUNCED_LEAVE_TYPE = 'Unannounced Leave';
 
 function normalizeEmployeeCode(value: string | null | undefined): string {
   const normalized = canonicalizeEmployeeCodeValue(String(value ?? '')).trim().toLowerCase();
-  const numericCode = normalized.match(/^(?:emp[-\s]?)?(\d+)$/)?.[1];
-  return numericCode ? `emp-${numericCode.padStart(8, '0')}` : normalized;
+  const empPrefixed = normalized.match(/^emp[-\s]?(\d+)$/)?.[1];
+  if (empPrefixed) {
+    return `emp-${empPrefixed.padStart(8, '0')}`;
+  }
+  return /^\d+$/.test(normalized) ? `num-${normalized.padStart(8, '0')}` : normalized;
 }
 
 function normalizeLeaveType(value: string | undefined): string {

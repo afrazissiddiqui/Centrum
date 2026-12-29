@@ -18,10 +18,12 @@ export interface AttendancePunchRecord {
   No: number;
   RecordId?: string | number;
   EmployeeId: string;
+  EmployeeProfileId?: number;
+  RawEmpCode?: string;
   PunchDatetime: string;
   DeviceNo: string;
   Status: string;
-  PunchType?: 'in' | 'out';
+  PunchType?: 'in' | 'out' | 'mid';
   WorkingHours?: string;
   selected?: boolean;
 }
@@ -39,8 +41,73 @@ export interface AttendanceDailyRecord {
   WorkingHours: string;
   AttendanceStatus: 'Present' | 'Absent';
   PunchCount: number;
+  IsCrossBranch?: boolean;
   Punches: AttendancePunchRecord[];
   selected?: boolean;
+}
+
+export interface EmployeeAttendanceCodeMapping {
+  id: number;
+  employee_profile_id: number;
+  zk_emp_code: string;
+  terminal_id: string | null;
+  branch_label: string | null;
+  is_primary: boolean;
+  is_active: boolean;
+  remarks: string | null;
+  employee_profile?: {
+    id: number;
+    employeeCode: string;
+    personName: string;
+    branchLocation: string | null;
+    department: string | null;
+  };
+}
+
+export interface ZkUnmatchedCodeItem {
+  zk_emp_code: string;
+  zk_name: string;
+  department_id: string | number | null;
+  punch_count: number;
+  last_punch: string | null;
+}
+
+export interface ZkTerminalItem {
+  id: string | number;
+  sn: string;
+  alias: string;
+  ip_address: string;
+  area_id: string | number | null;
+}
+
+export interface ZkDuplicateNameGroup {
+  name: string;
+  entries: Array<{
+    zk_emp_code: string;
+    zk_name: string;
+    department_id: string | number | null;
+    mapped_profile_id: number | null;
+    punch_count: number;
+  }>;
+}
+
+export interface ZkEmployeeSummary {
+  id: number;
+  employeeCode: string;
+  ExtEmpNo: string | null;
+  personName: string;
+  branchLocation: string | null;
+  department: string | null;
+}
+
+export interface ZkUnmatchedResponse {
+  status: boolean;
+  data: {
+    terminals: ZkTerminalItem[];
+    unmatched_codes: ZkUnmatchedCodeItem[];
+    duplicate_names: ZkDuplicateNameGroup[];
+    employees: ZkEmployeeSummary[];
+  };
 }
 
 export interface AttendanceRawPunchUpdatePayload {
@@ -82,6 +149,10 @@ interface AttendanceSession {
 interface BiometricsPunchApiRecord {
   No?: number;
   id?: string | number;
+  employee_profile_id?: number | null;
+  employee_code?: string | null;
+  employee_name?: string | null;
+  home_branch?: string | null;
   card_no?: string;
   hours_worked?: unknown;
   date?: unknown;
@@ -95,6 +166,19 @@ interface BiometricsPunchApiRecord {
   punch_in?: string | null;
   punch_out?: string | null;
   machine_id?: string | number;
+  punch_in_machine_id?: string | number | null;
+  punch_in_device_name?: string | null;
+  punch_out_machine_id?: string | number | null;
+  punch_out_device_name?: string | null;
+  punch_count?: number | null;
+  punches_json?: Array<{
+    tx_id?: string;
+    time?: string;
+    emp_code?: string;
+    terminal_id?: string | null;
+    device_name?: string;
+  }> | null;
+  is_cross_branch?: boolean;
   'Employee ID'?: string;
   'User ID'?: string;
   EmployeeId?: string;
@@ -371,14 +455,18 @@ export class AttendanceManagementService {
         continue;
       }
 
-      const employeeKey = resolvePunchKey(punch.EmployeeId, index.aliasToCanonical);
+      const employeeKey =
+        (punch.EmployeeProfileId ? index.profileIdToCanonical.get(String(punch.EmployeeProfileId)) : undefined) ||
+        resolvePunchKey(punch.EmployeeId, index.aliasToCanonical);
       if (!employeeKey) {
         continue;
       }
 
-      registerPunchEmployeeAliases(index, employeeKey, punch.EmployeeId);
-      ensurePunchOnlyEmployee(index, employeeKey, punch.EmployeeId);
-      attachEmployeeNameFromAliases(index, employeeKey, punch.EmployeeId);
+      if (!punch.EmployeeProfileId) {
+        registerPunchEmployeeAliases(index, employeeKey, punch.EmployeeId);
+        ensurePunchOnlyEmployee(index, employeeKey, punch.EmployeeId);
+        attachEmployeeNameFromAliases(index, employeeKey, punch.EmployeeId);
+      }
 
       const groupKey = attendanceGroupKey(employeeKey, punchDate);
       const group = punchGroups.get(groupKey) ?? [];
@@ -681,6 +769,45 @@ export class AttendanceManagementService {
     );
   }
 
+  fetchAttendanceCodeMappings(): Observable<{ status: boolean; data: EmployeeAttendanceCodeMapping[] }> {
+    return this.http.get<{ status: boolean; data: EmployeeAttendanceCodeMapping[] }>(
+      publicApiUrl('employee-attendance-codes'),
+    );
+  }
+
+  saveAttendanceCodeMapping(payload: {
+    employee_profile_id: number;
+    zk_emp_code: string;
+    terminal_id?: string | null;
+    branch_label?: string | null;
+    is_primary?: boolean;
+    remarks?: string | null;
+    resync_from_date?: string;
+    resync_to_date?: string;
+  }): Observable<{ status: boolean; message: string; data: EmployeeAttendanceCodeMapping; sync?: unknown }> {
+    return this.http.post<{ status: boolean; message: string; data: EmployeeAttendanceCodeMapping; sync?: unknown }>(
+      publicApiUrl('employee-attendance-codes'),
+      payload,
+    );
+  }
+
+  deleteAttendanceCodeMapping(id: number): Observable<{ status: boolean; message: string }> {
+    return this.http.delete<{ status: boolean; message: string }>(
+      `${publicApiUrl('employee-attendance-codes')}/${encodeURIComponent(String(id))}`,
+    );
+  }
+
+  fetchZkUnmatchedCodes(): Observable<ZkUnmatchedResponse> {
+    return this.http.get<ZkUnmatchedResponse>(publicApiUrl('zk-unmatched-codes'));
+  }
+
+  syncZkAttendance(fromDate: string, toDate: string): Observable<{ status: boolean; message: string; data?: Record<string, unknown> }> {
+    return this.http.post<{ status: boolean; message: string; data?: Record<string, unknown> }>(
+      publicApiUrl('attendance-sync-zk'),
+      { from_date: fromDate, to_date: toDate },
+    );
+  }
+
   private fetchPunches(
     query: AttendanceQuery,
     employees: ApplicationFormRecord[],
@@ -800,8 +927,9 @@ export class AttendanceManagementService {
       item.UserId,
       item.card_no,
     );
-    const normalizedEmployeeId =
-      canonicalAttendanceKey(rawEmployeeId) || extractAttendanceUserId(rawEmployeeId) || rawEmployeeId;
+    const normalizedEmployeeId = /^\d+$/.test(rawEmployeeId)
+      ? (rawEmployeeId.replace(/^0+/, '') || '0')
+      : (rawEmployeeId || extractAttendanceUserId(rawEmployeeId));
 
     const no = Number(item.No ?? item.id ?? record['no'] ?? 0);
     const recordIdValue = item.id ?? item.No ?? record['no'];
@@ -811,21 +939,53 @@ export class AttendanceManagementService {
         : undefined;
     const deviceNo = String(
       item['Device No'] ?? item.DeviceNo ?? item.deviceNo ?? item.machine_id ?? record['DeviceNo'] ?? '',
-      ).trim();
+    ).trim();
+    const inDevice = String(item.punch_in_device_name ?? item.punch_in_machine_id ?? deviceNo).trim();
+    const outDevice = String(item.punch_out_device_name ?? item.punch_out_machine_id ?? inDevice).trim();
+    const profileId =
+      typeof item.employee_profile_id === 'number' && item.employee_profile_id > 0
+        ? item.employee_profile_id
+        : undefined;
     const status = String(item.Status ?? item.status ?? '').trim();
     const workingHours = typeof item.hours_worked === 'string' || typeof item.hours_worked === 'number'
       ? String(item.hours_worked).trim()
       : '';
 
+    // Preserve full chronological multi-machine punch trail when backend supplies punches_json
+    if (Array.isArray(item.punches_json) && item.punches_json.length > 0) {
+      return item.punches_json.map((rawPunch, idx, arr) => {
+        const punchTime = String(rawPunch.time ?? '').trim();
+        const punchType: 'in' | 'out' | 'mid' =
+          idx === 0 ? 'in' : idx === arr.length - 1 && arr.length > 1 ? 'out' : 'mid';
+        return {
+          No: idx + 1,
+          ...(recordId !== undefined && recordId !== null ? { RecordId: recordId } : {}),
+          EmployeeId: normalizedEmployeeId,
+          ...(profileId ? { EmployeeProfileId: profileId } : {}),
+          ...(rawPunch.emp_code ? { RawEmpCode: String(rawPunch.emp_code).trim() } : {}),
+          PunchDatetime: joinPunchDateAndTime(dateValue, punchTime),
+          DeviceNo: String(rawPunch.device_name ?? rawPunch.terminal_id ?? deviceNo).trim(),
+          Status: status,
+          PunchType: punchType,
+          ...(workingHours ? { WorkingHours: workingHours } : {}),
+          selected: false,
+        };
+      });
+    }
+
     if (punchIn || punchOut) {
-      return [
-        ...(punchIn ? [{ No: no, PunchDatetime: joinPunchDateAndTime(dateValue, punchIn), PunchType: 'in' as const }] : []),
-        ...(punchOut ? [{ No: no + 1, PunchDatetime: joinPunchDateAndTime(dateValue, punchOut), PunchType: 'out' as const }] : []),
-      ].map((punch) => ({
+      const pair: Array<{ No: number; PunchDatetime: string; PunchType: 'in' | 'out'; DeviceNo: string }> = [];
+      if (punchIn) {
+        pair.push({ No: no, PunchDatetime: joinPunchDateAndTime(dateValue, punchIn), PunchType: 'in', DeviceNo: inDevice });
+      }
+      if (punchOut) {
+        pair.push({ No: no + 1, PunchDatetime: joinPunchDateAndTime(dateValue, punchOut), PunchType: 'out', DeviceNo: outDevice });
+      }
+      return pair.map((punch) => ({
         ...punch,
         ...(recordId !== undefined && recordId !== null ? { RecordId: recordId } : {}),
         EmployeeId: normalizedEmployeeId,
-        DeviceNo: deviceNo,
+        ...(profileId ? { EmployeeProfileId: profileId } : {}),
         Status: status,
         ...(workingHours ? { WorkingHours: workingHours } : {}),
         selected: false,
@@ -836,8 +996,9 @@ export class AttendanceManagementService {
       No: no,
       ...(recordId !== undefined && recordId !== null ? { RecordId: recordId } : {}),
       EmployeeId: normalizedEmployeeId,
+      ...(profileId ? { EmployeeProfileId: profileId } : {}),
       PunchDatetime: punchDatetime,
-      DeviceNo: deviceNo,
+      DeviceNo: inDevice,
       Status: status,
       ...(workingHours ? { WorkingHours: workingHours } : {}),
       selected: false,
@@ -911,25 +1072,28 @@ export function extractAttendanceUserId(value: string): string {
   return trimmed;
 }
 
-export function resolveAttendanceUserId(employee: ApplicationFormRecord): string {
-  const candidates = [
-    employee.userId,
-    employee.detail?.loginDetails.userId,
-  ];
+export function isSapAutoEmployeeCode(value: string): boolean {
+  return /^Emp-\d+$/i.test(value.trim());
+}
 
-  for (const candidate of candidates) {
-    const userId = extractAttendanceUserId(String(candidate ?? '').trim());
-    if (/^\d+$/.test(userId)) {
-      return userId;
-    }
+export function resolveAttendanceUserId(employee: ApplicationFormRecord): string {
+  // Priority 1: Explicit primary mapped ZKBioTime biometric code
+  const primaryMapped = employee.attendanceCodes?.find((c) => c.is_active !== false && c.is_primary)
+    ?? employee.attendanceCodes?.find((c) => c.is_active !== false);
+  if (primaryMapped?.zk_emp_code?.trim()) {
+    return primaryMapped.zk_emp_code.trim();
   }
 
+  // Priority 2: External attendance card number (ExtEmpNo)
+  const extEmpNo = employee.ExtEmpNo?.trim();
+  if (extEmpNo && extEmpNo !== '—') {
+    return extEmpNo;
+  }
+
+  // Priority 3: Numeric employeeCode (EXCLUDING SAP 'Emp-*' auto-codes to avoid colliding with legacy ZK codes 1..9)
   const employeeCode = employee.EmployeeCode?.trim();
-  if (employeeCode && employeeCode !== '—') {
-    const fromCode = extractAttendanceUserId(employeeCode);
-    if (/^\d+$/.test(fromCode)) {
-      return fromCode;
-    }
+  if (employeeCode && employeeCode !== '—' && !isSapAutoEmployeeCode(employeeCode)) {
+    return employeeCode;
   }
 
   return '';
@@ -939,29 +1103,41 @@ function findEmployeeByAttendanceUserId(
   userId: string,
   employees: ApplicationFormRecord[],
 ): ApplicationFormRecord | undefined {
-  const requestedUserKey = canonicalAttendanceKey(extractAttendanceUserId(userId));
+  const requestedRaw = userId.trim();
+  const requestedUserKey = canonicalAttendanceKey(extractAttendanceUserId(requestedRaw));
   if (!requestedUserKey) {
     return undefined;
   }
 
-  const loginUserMatch = employees.find((record) =>
-    [record.userId, record.detail?.loginDetails.userId].some(
-      (candidate) =>
-        !!candidate &&
-        canonicalAttendanceKey(extractAttendanceUserId(candidate)) === requestedUserKey,
+  // Match explicit mapped biometric codes first (never match Laravel users.id)
+  const mappedMatch = employees.find((record) =>
+    (record.attendanceCodes ?? []).some(
+      (code) =>
+        code.is_active !== false &&
+        canonicalAttendanceKey(code.zk_emp_code) === requestedUserKey,
     ),
   );
-  if (loginUserMatch) {
-    return loginUserMatch;
+  if (mappedMatch) {
+    return mappedMatch;
   }
 
-  return employees.find((record) =>
-    [record.EmployeeCode, record.detail?.loginDetails.employeeCode].some(
-      (candidate) =>
-        !!candidate &&
-        canonicalAttendanceKey(extractAttendanceUserId(candidate)) === requestedUserKey,
-    ),
+  const extMatch = employees.find(
+    (record) =>
+      !!record.ExtEmpNo?.trim() &&
+      canonicalAttendanceKey(record.ExtEmpNo) === requestedUserKey,
   );
+  if (extMatch) {
+    return extMatch;
+  }
+
+  return employees.find((record) => {
+    const code = record.EmployeeCode?.trim() || '';
+    if (!code) return false;
+    if (isSapAutoEmployeeCode(code)) {
+      return code.toLowerCase() === requestedRaw.toLowerCase();
+    }
+    return canonicalAttendanceKey(code) === requestedUserKey;
+  });
 }
 
 /** Normalizes biometric / login ids to a shared comparable key (8-digit numeric when possible). */
@@ -984,11 +1160,13 @@ export function canonicalAttendanceKey(value: string): string {
 }
 
 export function formatAttendanceUserId(value: string): string {
-  const extracted = extractAttendanceUserId(value);
-  if (/^\d+$/.test(extracted)) {
-    return `Emp-${extracted.padStart(8, '0')}`;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === '—') {
+    return '';
   }
-  return extracted || value.trim();
+  // Display exact stored code (e.g. '1', '15', 'Emp-00000001') so legacy numeric ZK codes
+  // never masquerade as SAP auto-codes like Emp-00000001 (Ahsan Ali).
+  return trimmed;
 }
 
 export function normalizeEmployeeId(value: string): string {
@@ -1065,6 +1243,7 @@ function pickFirstNonEmptyString(...values: unknown[]): string {
 
 interface EmployeeAttendanceIndex {
   aliasToCanonical: Map<string, string>;
+  profileIdToCanonical: Map<string, string>;
   nameByKey: Map<string, string>;
   branchByKey: Map<string, string>;
   displayIdByKey: Map<string, string>;
@@ -1129,7 +1308,12 @@ function registerEmployeeAliases(
 }
 
 function attendanceEmployeeKey(employee: ApplicationFormRecord): string {
-  return canonicalAttendanceKey(employee.EmployeeCode?.trim() || '') ||
+  const code = employee.EmployeeCode?.trim() || '';
+  if (code && isSapAutoEmployeeCode(code)) {
+    // Keep SAP auto-codes distinct from legacy ZKBioTime numeric codes (e.g. Emp-00000001 != '00000001')
+    return code.toLowerCase();
+  }
+  return canonicalAttendanceKey(code) ||
     canonicalAttendanceKey(resolveAttendanceUserId(employee)) ||
     canonicalAttendanceKey(employee.ExtEmpNo?.trim() || employee.detail?.loginDetails.legacyCode?.trim() || '');
 }
@@ -1137,6 +1321,7 @@ function attendanceEmployeeKey(employee: ApplicationFormRecord): string {
 function buildEmployeeAttendanceIndex(employees: ApplicationFormRecord[]): EmployeeAttendanceIndex {
   const index: EmployeeAttendanceIndex = {
     aliasToCanonical: new Map<string, string>(),
+    profileIdToCanonical: new Map<string, string>(),
     nameByKey: new Map<string, string>(),
     branchByKey: new Map<string, string>(),
     displayIdByKey: new Map<string, string>(),
@@ -1145,10 +1330,14 @@ function buildEmployeeAttendanceIndex(employees: ApplicationFormRecord[]): Emplo
 
   for (const employee of employees) {
     const rawUserId = resolveAttendanceUserId(employee);
-    const employeeCode = employee.EmployeeCode?.trim();
+    const employeeCode = employee.EmployeeCode?.trim() || '';
     const canonical = attendanceEmployeeKey(employee);
     if (!canonical) {
       continue;
+    }
+
+    if (employee.apiId?.trim()) {
+      index.profileIdToCanonical.set(employee.apiId.trim(), canonical);
     }
 
     const employeeName = employee.EmployeeName?.trim() || '';
@@ -1159,14 +1348,24 @@ function buildEmployeeAttendanceIndex(employees: ApplicationFormRecord[]): Emplo
     if (rawUserId) {
       index.cardNoByKey.set(canonical, rawUserId);
     }
+
+    // Explicit multi-machine mapped codes get highest priority
+    const mappedZkCodes = (employee.attendanceCodes ?? [])
+      .filter((c) => c.is_active !== false && c.zk_emp_code?.trim())
+      .map((c) => c.zk_emp_code.trim());
+
+    const safeNonSapEmployeeCode =
+      employeeCode && !isSapAutoEmployeeCode(employeeCode) ? employeeCode : undefined;
+
     registerEmployeeAliases(
       index,
       canonical,
       employeeCode || rawUserId,
       employeeName,
       [
-        rawUserId,
+        ...mappedZkCodes,
         employee.ExtEmpNo,
+        safeNonSapEmployeeCode,
         employee.detail?.loginDetails.legacyCode,
       ],
     );

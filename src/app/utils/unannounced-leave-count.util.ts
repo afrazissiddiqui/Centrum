@@ -4,10 +4,12 @@ import type { EmployeeRosterListRecord } from '../services/application-form.serv
 import type { WorkstationRecord } from '../services/workstation.service';
 
 function normalizeEmployeeId(value: string): string {
-  const normalized = value.trim().toLowerCase().replace(/^emp[-\s]?/, '');
-  return /^\d+$/.test(normalized)
-    ? `emp-${normalized.padStart(8, '0')}`
-    : normalized;
+  const normalized = value.trim().toLowerCase();
+  const empPrefixed = normalized.match(/^emp[-\s]?(\d+)$/)?.[1];
+  if (empPrefixed) {
+    return `emp-${empPrefixed.padStart(8, '0')}`;
+  }
+  return /^\d+$/.test(normalized) ? `num-${normalized.padStart(8, '0')}` : normalized;
 }
 
 export function countUnannouncedLeaveDaysForYear(

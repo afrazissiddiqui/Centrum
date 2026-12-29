@@ -193,12 +193,24 @@ export interface ApplicationFormDetail {
   assets?: ApplicationFormAssets;
 }
 
+export interface EmployeeAttendanceCodeItem {
+  id: number;
+  employee_profile_id: number;
+  zk_emp_code: string;
+  terminal_id?: string | null;
+  branch_label?: string | null;
+  is_primary?: boolean;
+  is_active?: boolean;
+}
+
 export interface ApplicationFormRecord {
   EmployeeCode: string;
   EmployeeName: string;
   Branch?: string;
   /** External attendance card number from the employee profile. */
   ExtEmpNo?: string;
+  /** Explicit multi-machine ZKBioTime biometric codes linked to this employee. */
+  attendanceCodes?: EmployeeAttendanceCodeItem[];
   Department: string;
   EmployeeNature: string;
   Designation: string;
@@ -504,6 +516,8 @@ export interface EmployeeProfileAddPayload {
   }>;
   loanAdvancesForm: string | null;
   employeeCode: string;
+  ExtEmpNo?: string;
+  legacyCode?: string;
   userId: number | string;
   loginEmployeeName: string;
   password: string;
@@ -898,7 +912,7 @@ export class ApplicationFormService {
   }
 
   formatEmployeeUserId(code: number): string {
-    return `Emp-${String(code).padStart(8, '0')}`;
+    return code > 0 ? String(code) : '';
   }
 
   addApplicationRecord(record: ApplicationFormRecord): void {
@@ -1194,6 +1208,8 @@ export class ApplicationFormService {
       })),
       loanAdvancesForm: toNullableString(hr.loanAdvancesForm),
       employeeCode: login.employeeCode,
+      ExtEmpNo: toNullableString(login.legacyCode) ?? '',
+      legacyCode: toNullableString(login.legacyCode) ?? '',
       userId: toApiNumber(login.userId) || login.userId,
       loginEmployeeName: login.employeeName,
       password: login.password,
@@ -1498,39 +1514,39 @@ export class ApplicationFormService {
       return summaries;
     }
 
-    const detailByKey = new Map<string, ApplicationFormRecord>();
-    for (const record of detailed) {
-      const keys = new Set<string>();
-      for (const key of [record.apiId, record.userId, record.EmployeeCode, record.detail?.loginDetails.userId]) {
-        const normalized = key?.trim();
-        if (!normalized) {
-          continue;
-        }
-        keys.add(normalized);
-        if (/^\d+$/.test(normalized)) {
-          keys.add(normalized.padStart(8, '0'));
-        }
-        const empMatch = normalized.match(/^Emp-(\d+)$/i);
-        if (empMatch) {
-          keys.add(empMatch[1].padStart(8, '0'));
-        }
-      }
+    // Keep separate maps so apiId (MySQL PK), EmployeeCode, and userId never collide
+    // (e.g. apiId=15 AMEER HAMZA vs EmployeeCode=15 Muhammad Noman).
+    const byApiId = new Map<string, ApplicationFormRecord>();
+    const byEmployeeCode = new Map<string, ApplicationFormRecord>();
+    const byUserId = new Map<string, ApplicationFormRecord>();
 
-      for (const key of keys) {
-        detailByKey.set(key, record);
+    for (const record of detailed) {
+      const apiId = record.apiId?.trim();
+      if (apiId) {
+        byApiId.set(apiId, record);
+      }
+      const employeeCode = record.EmployeeCode?.trim().toLowerCase();
+      if (employeeCode && employeeCode !== '—') {
+        byEmployeeCode.set(employeeCode, record);
+      }
+      const userId = record.userId?.trim();
+      if (userId && userId !== '—') {
+        byUserId.set(userId, record);
       }
     }
 
     return summaries.map((summary) => {
-      const candidates = [summary.apiId, summary.userId, summary.EmployeeCode]
-        .map((value) => value?.trim())
-        .filter(Boolean) as string[];
-
-      for (const key of candidates) {
-        const match = detailByKey.get(key);
-        if (match) {
-          return match;
-        }
+      const apiId = summary.apiId?.trim();
+      if (apiId && byApiId.has(apiId)) {
+        return byApiId.get(apiId)!;
+      }
+      const employeeCode = summary.EmployeeCode?.trim().toLowerCase();
+      if (employeeCode && employeeCode !== '—' && byEmployeeCode.has(employeeCode)) {
+        return byEmployeeCode.get(employeeCode)!;
+      }
+      const userId = summary.userId?.trim();
+      if (userId && userId !== '—' && byUserId.has(userId)) {
+        return byUserId.get(userId)!;
       }
 
       return summary;
@@ -2221,6 +2237,11 @@ export class ApplicationFormService {
       apiId: apiId || undefined,
       userId: userId || undefined,
       ExtEmpNo: extEmpNo || undefined,
+      attendanceCodes: Array.isArray(item['attendance_codes'])
+        ? (item['attendance_codes'] as EmployeeAttendanceCodeItem[])
+        : Array.isArray(item['attendanceCodes'])
+          ? (item['attendanceCodes'] as EmployeeAttendanceCodeItem[])
+          : undefined,
     };
   }
 

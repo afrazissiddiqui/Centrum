@@ -31,7 +31,7 @@ import {
 
 const APPLICATION_FORM_MODULE = 'application_form';
 
-type ApplicationFormColumnKey = Exclude<keyof ApplicationFormRecord, 'detail' | 'selected'>;
+type ApplicationFormColumnKey = Exclude<keyof ApplicationFormRecord, 'detail' | 'selected' | 'attendanceCodes'>;
 
 interface ColumnConfig {
   key: ApplicationFormColumnKey;
@@ -159,7 +159,7 @@ export class RecruitmentComponent implements OnInit {
   sidebarCollapsed = signal(false);
 
   columns: ColumnConfig[] = [
-    { key: 'EmployeeCode', label: 'Employee ID', visible: true },
+    { key: 'EmployeeCode', label: 'Employee Code', visible: true },
     { key: 'EmployeeName', label: 'Person Name', visible: true },
     { key: 'Department', label: 'Department', visible: true },
     { key: 'Branch', label: 'Branch', visible: true },
@@ -258,8 +258,19 @@ export class RecruitmentComponent implements OnInit {
       if (valA === undefined || valB === undefined) return 0;
 
       let comparison = 0;
-      if (valA > valB) comparison = 1;
-      else if (valA < valB) comparison = -1;
+      if (this.sortColumn === 'EmployeeCode') {
+        const strA = String(valA ?? '').trim();
+        const strB = String(valB ?? '').trim();
+        const numA = /^\d+$/.test(strA) ? Number(strA) : Number.NaN;
+        const numB = /^\d+$/.test(strB) ? Number(strB) : Number.NaN;
+        comparison = !Number.isNaN(numA) && !Number.isNaN(numB)
+          ? numA - numB
+          : strA.localeCompare(strB, undefined, { numeric: true, sensitivity: 'base' });
+      } else if (valA > valB) {
+        comparison = 1;
+      } else if (valA < valB) {
+        comparison = -1;
+      }
 
       return this.sortDirection === 'asc' ? comparison : -comparison;
     });

@@ -275,8 +275,11 @@ function buildEmployeeRosterProfileIndex(
 
 function normalizeEmployeeCodeForRoster(value: string | null | undefined): string {
   const normalized = canonicalizeEmployeeCodeValue(String(value ?? '')).trim().toLowerCase();
-  const numericCode = normalized.match(/^(?:emp[-\s]?)?(\d+)$/)?.[1];
-  return numericCode ? `emp-${numericCode.padStart(8, '0')}` : normalized;
+  const empPrefixed = normalized.match(/^emp[-\s]?(\d+)$/)?.[1];
+  if (empPrefixed) {
+    return `emp-${empPrefixed.padStart(8, '0')}`;
+  }
+  return /^\d+$/.test(normalized) ? `num-${normalized.padStart(8, '0')}` : normalized;
 }
 
 export function rosterEmployeeEntries(
@@ -3514,9 +3517,7 @@ export class EmployeeRosterComponent implements OnInit {
   }
 
   private toApiEmployeeId(employeeCode: string): string {
-    const normalized = this.employeeService.normalizeEmployeeCodeValue(employeeCode).trim();
-    const numericCode = normalized.match(/^(?:emp[-\s]?)?(\d+)$/i)?.[1];
-    return numericCode ? `Emp-${numericCode.padStart(8, '0')}` : normalized;
+    return this.employeeService.normalizeEmployeeCodeValue(employeeCode).trim();
   }
 
   openUnassignedShiftDialog(employee: RosterEmployee, dayIndex: number): void {
@@ -4145,9 +4146,12 @@ export class EmployeeRosterComponent implements OnInit {
   }
 
   private normalizeRosterEmployeeCode(value: string | null | undefined): string {
-    const normalized = this.employeeService.normalizeEmployeeCodeValue(String(value ?? '')).trim();
-    const numericCode = normalized.match(/^(?:emp[-\s]?)?(\d+)$/i)?.[1];
-    return numericCode ? `emp-${numericCode.padStart(8, '0')}` : normalized.toLowerCase();
+    const normalized = this.employeeService.normalizeEmployeeCodeValue(String(value ?? '')).trim().toLowerCase();
+    const empPrefixed = normalized.match(/^emp[-\s]?(\d+)$/i)?.[1];
+    if (empPrefixed) {
+      return `emp-${empPrefixed.padStart(8, '0')}`;
+    }
+    return /^\d+$/.test(normalized) ? `num-${normalized.padStart(8, '0')}` : normalized;
   }
 
 }
