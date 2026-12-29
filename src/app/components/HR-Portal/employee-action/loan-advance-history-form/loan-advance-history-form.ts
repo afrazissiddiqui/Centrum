@@ -17,6 +17,7 @@ import { buildCompactPageNumbers } from '../../../../utils/pagination.util';
 import { ShellbarSearchService } from '../../../../services/shellbar-search.service';
 import { connectShellbarSearch } from '../../../../utils/shellbar-search-connect.util';
 import { EMPLOYEE_ACTION_SIDEBAR_ITEMS, EMPLOYEE_ACTION_SIDEBAR_SECTIONS } from '../employee-action-sidebar';
+import { catchError, forkJoin, of } from 'rxjs';
 
 @Component({
   selector: 'app-loan-advance-history-form',
@@ -173,10 +174,15 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   readonly overrideAmount = signal<string>('');
   readonly overrideRemarks = signal('');
   readonly Math = Math;
+  private readonly scheduleCache = new Map<number, LoanScheduleData>();
+  private scheduleFilterLoaded = false;
+  scheduleFilterLoading = false;
 
   searchText = '';
-  fromDate = '2025-01-01';
-  toDate = '2026-12-31';
+  documentFromDate = '2025-01-01';
+  documentToDate = '2026-12-31';
+  scheduleFromDate = '';
+  scheduleToDate = '';
   departmentFilter = '';
   employeeFilter = '';
   transactionTypeFilter = 'All Types';
@@ -199,12 +205,36 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     });
 
     this.loanService.fetchLoanAdvances().subscribe({
+      next: (records) => this.loadScheduleFilterData(records),
       error: (error: unknown) => {
         this.alertService.error(
           'Load Failed',
           formatApiErrorMessage(error, 'Failed to load loan / advance history.'),
         );
       },
+    });
+  }
+
+  private loadScheduleFilterData(records: LoanAdvanceRecord[]): void {
+    if (records.length === 0) {
+      this.scheduleFilterLoaded = true;
+      this.scheduleFilterLoading = false;
+      return;
+    }
+
+    this.scheduleFilterLoading = true;
+    forkJoin(records.map((record) =>
+      this.loanService.fetchLoanSchedule(record.Id).pipe(
+        catchError(() => of(null)),
+      ),
+    )).subscribe((responses) => {
+      responses.forEach((response, index) => {
+        if (response?.data) {
+          this.scheduleCache.set(records[index].Id, response.data);
+        }
+      });
+      this.scheduleFilterLoaded = true;
+      this.scheduleFilterLoading = false;
     });
   }
 
@@ -240,7 +270,8 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     if (this.transactionTypeFilter !== 'All Types') {
       list = list.filter((item) => this.getRequestType(item) === this.transactionTypeFilter);
     }
-    list = list.filter((item) => this.isWithinDateRange(item.RequestDate));
+    list = list.filter((item) => this.isWithinDocumentDateRange(item.RequestDate));
+    list = list.filter((item) => this.isWithinScheduleDateRange(item));
 
     const search = this.searchText.trim().toLowerCase();
     if (search) {
@@ -408,6 +439,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     this.loanService.fetchLoanSchedule(record.Id).subscribe({
       next: (res) => {
         this.scheduleData.set(res.data);
+        this.scheduleCache.set(record.Id, res.data);
         this.scheduleLoading.set(false);
       },
       error: (error: unknown) => {
@@ -477,6 +509,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
       next: (res) => {
         this.overrideSaving.set(false);
         this.scheduleData.set(res.data);
+        this.scheduleCache.set(record.Id, res.data);
         this.showOverrideModal.set(false);
         this.alertService.success('Updated', res.message || 'Repayment plan updated.');
         this.loanService.fetchLoanAdvances().subscribe();
@@ -518,8 +551,10 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   resetFilters(): void {
-    this.fromDate = '2025-01-01';
-    this.toDate = '2026-12-31';
+    this.documentFromDate = '2025-01-01';
+    this.documentToDate = '2026-12-31';
+    this.scheduleFromDate = '';
+    this.scheduleToDate = '';
     this.departmentFilter = '';
     this.employeeFilter = '';
     this.transactionTypeFilter = 'All Types';
@@ -546,7 +581,70 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     return text && text !== '—' ? text : '—';
   }
 
-  private isWithinDateRange(value: string): boolean {
+  private isWithinScheduleDateRange(record: LoanAdvanceRecord): boolean {
+    if (!this.scheduleFromDate && !this.scheduleToDate) {
+      return true;
+    }
+    if (!this.scheduleFilterLoaded) {
+      return true;
+    }
+
+    const schedule = this.scheduleCache.get(record.Id);
+    if (!schedule?.schedule?.length) {
+      return false;
+    }
+
+    return schedule.schedule.some((row) =>
+      this.isDateInFilterRange(row.due_date) ||
+      this.isPayrollMonthInFilterRange(row.payroll_month),
+    );
+  }
+
+  private isDateInFilterRange(value: string): boolean {
+    if (!value) {
+      return false;
+    }
+    return this.isWithinScheduleRange(value);
+  }
+
+  private isPayrollMonthInFilterRange(value: string): boolean {
+    const text = (value ?? '').trim();
+    if (!text) {
+      return false;
+    }
+
+    let date = this.parseDate(text);
+    const monthMatch = text.match(/^(\d{4})-(\d{1,2})(?:-\d{1,2})?$/);
+    if (monthMatch) {
+      date = new Date(Number(monthMatch[1]), Number(monthMatch[2]) - 1, 1);
+    }
+    if (Number.isNaN(date.getTime())) {
+      return false;
+    }
+
+    const from = this.scheduleFromDate.trim() ? this.parseDate(this.scheduleFromDate) : null;
+    const to = this.scheduleToDate.trim() ? this.parseDate(this.scheduleToDate) : null;
+    if (from && !Number.isNaN(from.getTime()) && date < new Date(from.getFullYear(), from.getMonth(), 1)) {
+      return false;
+    }
+    if (to && !Number.isNaN(to.getTime()) && date > new Date(to.getFullYear(), to.getMonth() + 1, 0)) {
+      return false;
+    }
+    return true;
+  }
+
+  private isWithinDocumentDateRange(value: string): boolean {
+    return this.isWithinRange(value, this.documentFromDate, this.documentToDate);
+  }
+
+  private isWithinScheduleRange(value: string): boolean {
+    if (!this.scheduleFromDate && !this.scheduleToDate) {
+      return true;
+    }
+    return this.isWithinRange(value, this.scheduleFromDate, this.scheduleToDate);
+  }
+
+  private isWithinRange(value: string, fromValue: string, toValue: string): boolean {
     if (!value) {
       return true;
     }
@@ -554,12 +652,12 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     if (Number.isNaN(date.getTime())) {
       return true;
     }
-    const from = this.parseDate(this.fromDate);
-    const to = this.parseDate(this.toDate);
-    if (!Number.isNaN(from.getTime()) && date < from) {
+    const from = fromValue.trim() ? this.parseDate(fromValue) : null;
+    const to = toValue.trim() ? this.parseDate(toValue) : null;
+    if (from && !Number.isNaN(from.getTime()) && date < from) {
       return false;
     }
-    if (!Number.isNaN(to.getTime()) && date > to) {
+    if (to && !Number.isNaN(to.getTime()) && date > to) {
       return false;
     }
     return true;

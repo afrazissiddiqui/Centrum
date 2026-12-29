@@ -9,12 +9,20 @@
 
     <div class="history-filter-bar">
       <label class="history-filter">
-        From Date
-        <input type="date" [(ngModel)]="fromDate" (ngModelChange)="applyFilters()" />
+        Document From Date
+        <input type="date" [(ngModel)]="documentFromDate" (ngModelChange)="applyFilters()" />
       </label>
       <label class="history-filter">
-        To Date
-        <input type="date" [(ngModel)]="toDate" (ngModelChange)="applyFilters()" />
+        Document To Date
+        <input type="date" [(ngModel)]="documentToDate" (ngModelChange)="applyFilters()" />
+      </label>
+      <label class="history-filter">
+        Schedule From Date
+        <input type="date" [(ngModel)]="scheduleFromDate" (ngModelChange)="applyFilters()" />
+      </label>
+      <label class="history-filter">
+        Schedule To Date
+        <input type="date" [(ngModel)]="scheduleToDate" (ngModelChange)="applyFilters()" />
       </label>
       <label class="history-filter">
         Department
