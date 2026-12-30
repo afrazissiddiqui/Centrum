@@ -2,6 +2,22 @@ import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { AddLoanAdvanceComponent } from './add-loan-advance';
 
+describe('AddLoanAdvanceComponent employee mapping', () => {
+  it('resolves the selected employee branch for display', () => {
+    const component = Object.create(AddLoanAdvanceComponent.prototype) as any;
+
+    const employee = component.mapEmployee({
+      EmployeeCode: 'EMP-047',
+      EmployeeName: 'Example Employee',
+      Department: 'Finance',
+      Designation: 'Analyst',
+      Branch: '1',
+    });
+
+    expect(employee.branch).toBe('DHA');
+  });
+});
+
 describe('AddLoanAdvanceComponent payload', () => {
   it('sends prior loan amounts without thousands separators', () => {
     const component = Object.create(AddLoanAdvanceComponent.prototype) as any;

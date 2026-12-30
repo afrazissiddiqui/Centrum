@@ -17,12 +17,15 @@
         <input type="date" [(ngModel)]="documentToDate" (ngModelChange)="applyFilters()" />
       </label>
       <label class="history-filter">
-        Schedule From Date
-        <input type="date" [(ngModel)]="scheduleFromDate" (ngModelChange)="applyFilters()" />
+        Schedule Month
+        <input type="month" [(ngModel)]="scheduleMonth" (ngModelChange)="applyFilters()" />
       </label>
       <label class="history-filter">
-        Schedule To Date
-        <input type="date" [(ngModel)]="scheduleToDate" (ngModelChange)="applyFilters()" />
+        Branch
+        <select [(ngModel)]="branchFilter" (ngModelChange)="applyFilters()">
+          <option value="">All Branches</option>
+          <option *ngFor="let branch of branchOptions" [value]="branch.code">{{ branch.name }}</option>
+        </select>
       </label>
       <label class="history-filter">
         Department
@@ -90,16 +93,23 @@
               <td colspan="10" style="text-align: center; padding: 24px;">No loan / advance history found.</td>
             </tr>
           </tbody>
-          <tfoot>
-            <tr>
-              <td colspan="7">Total</td>
-              <td>{{ formatAmount(totalPaidAmount) }}</td>
-              <td>{{ formatAmount(totalRecivedAmount) }}</td>
-              <td>{{ formatAmount(totalRemainingBalance) }}</td>
-              <td></td>
-            </tr>
-          </tfoot>
         </table>
+      </div>
+
+      <div class="history-total-summary" aria-label="Filtered loan and advance totals" aria-live="polite">
+        <strong class="history-total-summary__title">Total</strong>
+        <div class="history-total-summary__item">
+          <span>Paid Amount</span>
+          <strong>{{ formatAmount(totalPaidAmount) }}</strong>
+        </div>
+        <div class="history-total-summary__item">
+          <span>Recived Amount</span>
+          <strong>{{ formatAmount(totalRecivedAmount) }}</strong>
+        </div>
+        <div class="history-total-summary__item">
+          <span>Remaining Balance</span>
+          <strong>{{ formatAmount(totalRemainingBalance) }}</strong>
+        </div>
       </div>
 
       <div class="dialog-backdrop" *ngIf="showDetail()" (click)="closeDetail()"></div>

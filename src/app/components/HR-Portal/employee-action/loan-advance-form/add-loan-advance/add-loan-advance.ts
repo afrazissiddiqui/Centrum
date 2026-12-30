@@ -12,12 +12,14 @@ import {
   LoanAdvanceService,
 } from '../../../../../services/loan-advance.service';
 import { formatApiErrorMessage } from '../../../../../utils/api-error.util';
+import { formatBranchNameForDisplay } from '../../../../../utils/branch-name.util';
 
 interface LoanEmployee {
   code: string;
   name: string;
   department: string;
   designation: string;
+  branch: string;
 }
 
 @Component({
@@ -38,6 +40,7 @@ export class AddLoanAdvanceComponent implements OnInit {
   protected readonly employees = signal<LoanEmployee[]>([]);
   protected readonly employeeCode = signal('');
   protected readonly employeeName = signal('');
+  protected readonly employeeBranch = signal('');
   protected readonly department = signal('');
   protected readonly designation = signal('');
   protected readonly loanType = signal('');
@@ -77,6 +80,10 @@ export class AddLoanAdvanceComponent implements OnInit {
             .map((record) => this.mapEmployee(record))
             .filter((employee) => employee.code || employee.name),
         );
+        const selectedEmployee = this.findEmployee(this.employeeCode(), true);
+        if (selectedEmployee && !this.employeeBranch()) {
+          this.employeeBranch.set(selectedEmployee.branch);
+        }
       },
     });
 
@@ -129,6 +136,7 @@ export class AddLoanAdvanceComponent implements OnInit {
   protected clearForm(): void {
     this.employeeCode.set('');
     this.employeeName.set('');
+    this.employeeBranch.set('');
     this.department.set('');
     this.designation.set('');
     this.loanType.set('');
@@ -185,6 +193,9 @@ export class AddLoanAdvanceComponent implements OnInit {
       name: record.EmployeeName?.trim() || '',
       department: record.Department?.trim() || '',
       designation: record.Designation?.trim() || '',
+      branch: formatBranchNameForDisplay(
+        record.Branch || record.detail?.personalInfo.branchLocation || '',
+      ),
     };
   }
 
@@ -203,6 +214,7 @@ export class AddLoanAdvanceComponent implements OnInit {
   private applyEmployee(employee: LoanEmployee): void {
     this.employeeCode.set(employee.code);
     this.employeeName.set(employee.name);
+    this.employeeBranch.set(employee.branch);
     this.department.set(employee.department);
     this.designation.set(employee.designation);
     this.loadPreviousLoans();
@@ -229,6 +241,9 @@ export class AddLoanAdvanceComponent implements OnInit {
   private populateRecord(record: LoanAdvanceRecord): void {
     this.employeeCode.set(record.EmployeeID || record.HeaderInfo?.employeeID || '');
     this.employeeName.set(record.EmployeeName || record.HeaderInfo?.employeeName || '');
+    this.employeeBranch.set(
+      formatBranchNameForDisplay(record.Location || record.HeaderInfo?.location || ''),
+    );
     this.department.set(record.Department || record.HeaderInfo?.department || '');
     this.designation.set(record.Designation || record.HeaderInfo?.designation || '');
     this.loanType.set(record.LoanDetail?.newLoanRequest?.loanType || 'Personal Loan');

@@ -20,6 +20,7 @@ import {
 } from '../../../../utils/pagination.util';
 import { PayrollMasterLayoutService } from '../payroll-master-layout.service';
 import { PermissionService } from '../../../../services/permission.service';
+import { resolveBranchCode } from '../../../setup/gl-account-determination/gl-account-branch.options';
 
 const PAYROLL_PROCESSING_MODULE = 'payroll_processing_form';
 
@@ -522,6 +523,14 @@ export class PayrollProcessingComponent implements OnInit {
         .replace(/'/g, '&#39;');
 
     const header = record.Header;
+    const selectedBranch = header.branch?.trim() ?? '';
+    const details =
+      selectedBranch && selectedBranch.toLowerCase() !== 'all branches'
+        ? record.Details.filter(
+            (detail) =>
+              resolveBranchCode(detail.branch || detail.location) === resolveBranchCode(selectedBranch),
+          )
+        : record.Details;
     const monthLabel = this.formatMonth(header.month) || String(header.month || '');
     const headerFields: Array<[string, string]> = [
       ['Document Name', header.documentName || 'Payroll Processing'],
@@ -552,7 +561,7 @@ export class PayrollProcessingComponent implements OnInit {
       return String(value ?? '—');
     };
 
-    const employeeRows = record.Details.map((detail) => `
+    const employeeRows = details.map((detail) => `
       <tr>${PAYROLL_PRINT_COLUMNS.map((column) =>
         `<td>${escapeHtml(formatPrintValue(column, detail))}</td>`,
       ).join('')}</tr>`).join('');
@@ -565,18 +574,18 @@ export class PayrollProcessingComponent implements OnInit {
         return '';
       }
 
-      const total = record.Details.reduce((sum, detail) => {
+      const total = details.reduce((sum, detail) => {
         const value = Number(column.value(detail));
         return sum + (Number.isFinite(value) ? value : 0);
       }, 0);
       return total.toLocaleString('en-PK', { maximumFractionDigits: 2 });
     });
-    const totalRow = record.Details.length
+    const totalRow = details.length
       ? `<tr class="total-row"><th colspan="3">Grand Total</th>${totalValues.slice(3).map((value) =>
           `<td>${escapeHtml(value)}</td>`,
         ).join('')}</tr>`
       : '';
-    const lineRows = record.Details.length
+    const lineRows = details.length
       ? `${employeeRows}${totalRow}`
       : `<tr><td class="empty" colspan="${PAYROLL_PRINT_COLUMNS.length}">No saved payroll lines are available.</td></tr>`;
     const lineHeaders = PAYROLL_PRINT_COLUMNS.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('');

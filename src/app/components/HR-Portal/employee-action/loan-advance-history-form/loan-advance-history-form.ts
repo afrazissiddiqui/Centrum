@@ -17,6 +17,10 @@ import { buildCompactPageNumbers } from '../../../../utils/pagination.util';
 import { ShellbarSearchService } from '../../../../services/shellbar-search.service';
 import { connectShellbarSearch } from '../../../../utils/shellbar-search-connect.util';
 import { EMPLOYEE_ACTION_SIDEBAR_ITEMS, EMPLOYEE_ACTION_SIDEBAR_SECTIONS } from '../employee-action-sidebar';
+import {
+  GL_ACCOUNT_BRANCH_OPTIONS,
+  resolveBranchCode,
+} from '../../../setup/gl-account-determination/gl-account-branch.options';
 import { catchError, forkJoin, of } from 'rxjs';
 
 @Component({
@@ -79,11 +83,39 @@ import { catchError, forkJoin, of } from 'rxjs';
       font-weight: 700;
       border-top: 2px solid #b9c8da;
     }
-    :host .mountain-table tfoot td:last-child {
-      position: sticky;
-      right: 0;
-      z-index: 11;
+    :host .history-total-summary {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      flex: 0 0 auto;
+      margin-bottom: 8px;
+      padding: 10px 12px;
+      border: 1px solid #b9c8da;
+      border-radius: 6px;
       background: #eef4fa;
+      transition: box-shadow 0.2s ease, transform 0.2s ease;
+    }
+    :host .history-total-summary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 3px 10px rgba(27, 52, 82, 0.12);
+    }
+    :host .history-total-summary__title {
+      margin-right: auto;
+      color: #17365d;
+    }
+    :host .history-total-summary__item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 150px;
+      color: #33465d;
+      font-size: 11px;
+    }
+    :host .history-total-summary__item strong {
+      color: #17365d;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
     }
     :host .mountain-table th:last-child, :host .mountain-table td:last-child {
       position: sticky;
@@ -152,6 +184,11 @@ import { catchError, forkJoin, of } from 'rxjs';
       :host .history-details-grid { grid-template-columns: 1fr 1fr; }
       :host .history-content-grid { grid-template-columns: 1fr; }
     }
+    @media (max-width: 720px) {
+      :host .history-total-summary { justify-content: flex-start; flex-wrap: wrap; gap: 10px 16px; }
+      :host .history-total-summary__title { flex-basis: 100%; }
+      :host .history-total-summary__item { min-width: 130px; }
+    }
   `],
 })
 export class LoanAdvanceHistoryFormComponent implements OnInit {
@@ -181,8 +218,8 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   searchText = '';
   documentFromDate = '2025-01-01';
   documentToDate = '2026-12-31';
-  scheduleFromDate = '';
-  scheduleToDate = '';
+  scheduleMonth = '';
+  branchFilter = '';
   departmentFilter = '';
   employeeFilter = '';
   transactionTypeFilter = 'All Types';
@@ -191,6 +228,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   currentPage = 1;
   pageSize = 10;
   readonly pageSizeOptions = [5, 10, 20, 50];
+  readonly branchOptions = GL_ACCOUNT_BRANCH_OPTIONS;
 
   constructor(
     private readonly loanService: LoanAdvanceService,
@@ -270,8 +308,11 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     if (this.transactionTypeFilter !== 'All Types') {
       list = list.filter((item) => this.getRequestType(item) === this.transactionTypeFilter);
     }
+    if (this.branchFilter) {
+      list = list.filter((item) => resolveBranchCode(item.Location ?? '') === this.branchFilter);
+    }
     list = list.filter((item) => this.isWithinDocumentDateRange(item.RequestDate));
-    list = list.filter((item) => this.isWithinScheduleDateRange(item));
+    list = list.filter((item) => this.isWithinScheduleMonth(item));
 
     const search = this.searchText.trim().toLowerCase();
     if (search) {
@@ -553,8 +594,8 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   resetFilters(): void {
     this.documentFromDate = '2025-01-01';
     this.documentToDate = '2026-12-31';
-    this.scheduleFromDate = '';
-    this.scheduleToDate = '';
+    this.scheduleMonth = '';
+    this.branchFilter = '';
     this.departmentFilter = '';
     this.employeeFilter = '';
     this.transactionTypeFilter = 'All Types';
@@ -581,8 +622,8 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     return text && text !== '—' ? text : '—';
   }
 
-  private isWithinScheduleDateRange(record: LoanAdvanceRecord): boolean {
-    if (!this.scheduleFromDate && !this.scheduleToDate) {
+  private isWithinScheduleMonth(record: LoanAdvanceRecord): boolean {
+    if (!this.scheduleMonth) {
       return true;
     }
     if (!this.scheduleFilterLoaded) {
@@ -595,53 +636,33 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     }
 
     return schedule.schedule.some((row) =>
-      this.isDateInFilterRange(row.due_date) ||
-      this.isPayrollMonthInFilterRange(row.payroll_month),
+      this.isValueInScheduleMonth(row.due_date) ||
+      this.isValueInScheduleMonth(row.payroll_month),
     );
   }
 
-  private isDateInFilterRange(value: string): boolean {
-    if (!value) {
-      return false;
-    }
-    return this.isWithinScheduleRange(value);
-  }
-
-  private isPayrollMonthInFilterRange(value: string): boolean {
+  private isValueInScheduleMonth(value: string): boolean {
     const text = (value ?? '').trim();
     if (!text) {
       return false;
     }
 
-    let date = this.parseDate(text);
     const monthMatch = text.match(/^(\d{4})-(\d{1,2})(?:-\d{1,2})?$/);
     if (monthMatch) {
-      date = new Date(Number(monthMatch[1]), Number(monthMatch[2]) - 1, 1);
+      return `${monthMatch[1]}-${monthMatch[2].padStart(2, '0')}` === this.scheduleMonth;
     }
+
+    const date = this.parseDate(text);
     if (Number.isNaN(date.getTime())) {
       return false;
     }
 
-    const from = this.scheduleFromDate.trim() ? this.parseDate(this.scheduleFromDate) : null;
-    const to = this.scheduleToDate.trim() ? this.parseDate(this.scheduleToDate) : null;
-    if (from && !Number.isNaN(from.getTime()) && date < new Date(from.getFullYear(), from.getMonth(), 1)) {
-      return false;
-    }
-    if (to && !Number.isNaN(to.getTime()) && date > new Date(to.getFullYear(), to.getMonth() + 1, 0)) {
-      return false;
-    }
-    return true;
+    const dateMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    return dateMonth === this.scheduleMonth;
   }
 
   private isWithinDocumentDateRange(value: string): boolean {
     return this.isWithinRange(value, this.documentFromDate, this.documentToDate);
-  }
-
-  private isWithinScheduleRange(value: string): boolean {
-    if (!this.scheduleFromDate && !this.scheduleToDate) {
-      return true;
-    }
-    return this.isWithinRange(value, this.scheduleFromDate, this.scheduleToDate);
   }
 
   private isWithinRange(value: string, fromValue: string, toValue: string): boolean {
