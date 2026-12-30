@@ -164,71 +164,80 @@
                   Settle Remaining in Next Month
                 </button>
               </div>
-              <table class="history-schedule">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Month / Due Date</th>
-                    <th>Installment (PKR)</th>
-                    <th>Paid (PKR)</th>
-                    <th>Balance (PKR)</th>
-                    <th>Status</th>
-                    <th>Source</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr *ngIf="scheduleLoading()">
-                    <td colspan="8" style="text-align: center; padding: 18px;">Loading repayment schedule…</td>
-                  </tr>
-                  <tr *ngFor="let row of (!scheduleLoading() ? getScheduleRows() : [])">
-                    <td>{{ row.sr }}</td>
-                    <td>
-                      <strong>{{ row.payroll_month }}</strong>
-                      <div style="font-size: 11px; color: #64748b;">{{ row.due_date }}</div>
-                    </td>
-                    <td>{{ formatAmount(row.installment_amount) }}</td>
-                    <td>{{ formatAmount(row.paid_amount) }}</td>
-                    <td>{{ formatAmount(row.balance) }}</td>
-                    <td>
-                      <span
-                        [style.background]="row.status === 'Paid' ? '#dcfce7' : (row.status === 'Skipped' ? '#e2e8f0' : '#fef3c7')"
-                        [style.color]="row.status === 'Paid' ? '#166534' : (row.status === 'Skipped' ? '#475569' : '#92400e')"
-                        style="padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;"
-                      >
-                        {{ row.status }}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        [style.background]="row.source === 'payroll' ? '#dbeafe' : (row.source === 'full_settlement' ? '#e0e7ff' : (row.source === 'specific_amount' ? '#f3e8ff' : '#f1f5f9'))"
-                        [style.color]="row.source === 'payroll' ? '#1e40af' : (row.source === 'full_settlement' ? '#3730a3' : (row.source === 'specific_amount' ? '#6b21a8' : '#334155'))"
-                        style="padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap;"
-                      >
-                        {{ formatSourceLabel(row) }}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        *ngIf="row.editable"
-                        type="button"
-                        (click)="openOverrideModal(row)"
-                        style="background: #0b63ce; color: #fff; border: 0; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer;"
-                      >
-                        Adjust
-                      </button>
-                      <span *ngIf="!row.editable" style="color: #94a3b8; font-size: 11px;">Locked</span>
-                    </td>
-                  </tr>
-                  <tr *ngIf="!scheduleLoading() && getScheduleRows().length === 0">
-                    <td colspan="8" style="text-align: center; padding: 18px;">No payment schedule available.</td>
-                  </tr>
-                </tbody>
-              </table>
+              <div class="history-schedule-wrap">
+                <table class="history-schedule">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Month / Due Date</th>
+                      <th class="history-schedule-amount">Installment (PKR)</th>
+                      <th class="history-schedule-amount">Paid (PKR)</th>
+                      <th class="history-schedule-amount">Balance (PKR)</th>
+                      <th>Status</th>
+                      <th>Source</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngIf="scheduleLoading()">
+                      <td colspan="8" style="text-align: center; padding: 18px;">Loading repayment schedule…</td>
+                    </tr>
+                    <tr
+                      *ngFor="let row of (!scheduleLoading() ? getScheduleRows() : [])"
+                      [class.history-schedule-row-selected]="selectedScheduleRow() === row"
+                      [attr.aria-label]="'View details for ' + getScheduleSourceDocumentNo(record, row)"
+                      tabindex="0"
+                      (click)="selectScheduleRow(row)"
+                      (keydown.enter)="selectScheduleRow(row)"
+                    >
+                      <td>{{ row.sr }}</td>
+                      <td>
+                        <strong>{{ row.payroll_month }}</strong>
+                        <div style="font-size: 11px; color: #64748b;">{{ row.due_date }}</div>
+                      </td>
+                      <td class="history-schedule-amount">{{ formatAmount(row.installment_amount) }}</td>
+                      <td class="history-schedule-amount">{{ formatAmount(row.paid_amount) }}</td>
+                      <td class="history-schedule-amount">{{ formatAmount(row.balance) }}</td>
+                      <td>
+                        <span
+                          [style.background]="row.status === 'Paid' ? '#dcfce7' : (row.status === 'Skipped' ? '#e2e8f0' : '#fef3c7')"
+                          [style.color]="row.status === 'Paid' ? '#166534' : (row.status === 'Skipped' ? '#475569' : '#92400e')"
+                          style="padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;"
+                        >
+                          {{ row.status }}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          [style.background]="row.source === 'payroll' ? '#dbeafe' : (row.source === 'full_settlement' ? '#e0e7ff' : (row.source === 'specific_amount' ? '#f3e8ff' : '#f1f5f9'))"
+                          [style.color]="row.source === 'payroll' ? '#1e40af' : (row.source === 'full_settlement' ? '#3730a3' : (row.source === 'specific_amount' ? '#6b21a8' : '#334155'))"
+                          style="padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap;"
+                        >
+                          {{ formatSourceLabel(row) }}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          *ngIf="row.editable"
+                          type="button"
+                          (click)="$event.stopPropagation(); openOverrideModal(row)"
+                          style="background: #0b63ce; color: #fff; border: 0; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer;"
+                        >
+                          Adjust
+                        </button>
+                        <span *ngIf="!row.editable" style="color: #94a3b8; font-size: 11px;">Locked</span>
+                      </td>
+                    </tr>
+                    <tr *ngIf="!scheduleLoading() && getScheduleRows().length === 0">
+                      <td colspan="8" style="text-align: center; padding: 18px;">No payment schedule available.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
             <div class="history-section-card">
               <div class="history-section-header">Remarks</div>
-              <textarea class="history-remarks" [value]="formatDetail(record.LoanPurpose || record.AdvancePurpose || record.RepaymentSchedule.remarks)" readonly></textarea>
+              <textarea class="history-remarks" [value]="getScheduleRemarks(record)" readonly></textarea>
             </div>
           </div>
         </div>

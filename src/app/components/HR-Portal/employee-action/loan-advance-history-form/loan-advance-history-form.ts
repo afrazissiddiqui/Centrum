@@ -130,7 +130,7 @@ import { catchError, forkJoin, of } from 'rxjs';
       left: 50%;
       top: 50%;
       transform: translate(-50%, -50%);
-      width: min(1120px, 96vw);
+      width: min(1360px, 96vw);
       max-height: 92vh;
       overflow: hidden;
       display: flex;
@@ -165,14 +165,27 @@ import { catchError, forkJoin, of } from 'rxjs';
     :host .history-status-icon { width: 34px; height: 34px; border-radius: 50%; background: #21a65a; color: #fff; display: grid; place-items: center; font-size: 20px; }
     :host .history-status-card span { margin-top: 6px; }
     :host .history-status-card strong { font-size: 16px; }
-    :host .history-content-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+    :host .history-content-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); gap: 10px; }
     :host .history-section-header {
       background: #075fa8; color: #fff; padding: 7px 10px; font-weight: 700; border-radius: 4px 4px 0 0;
     }
     :host .history-section-card { overflow: hidden; }
-    :host .history-schedule { width: 100%; border-collapse: collapse; }
+    :host .history-schedule-wrap { overflow-x: auto; }
+    :host .history-schedule { width: 100%; min-width: 920px; border-collapse: collapse; }
     :host .history-schedule th, :host .history-schedule td { border: 1px solid #dfe5ea; padding: 8px 10px; text-align: left; }
-    :host .history-schedule th { background: #f4f7fb; font-weight: 700; }
+    :host .history-schedule th { background: #f4f7fb; font-weight: 700; white-space: nowrap; }
+    :host .history-schedule th:nth-child(2), :host .history-schedule td:nth-child(2) { min-width: 135px; }
+    :host .history-schedule th:nth-child(3), :host .history-schedule td:nth-child(3) { min-width: 145px; }
+    :host .history-schedule th:nth-child(4), :host .history-schedule td:nth-child(4),
+    :host .history-schedule th:nth-child(5), :host .history-schedule td:nth-child(5) { min-width: 125px; }
+    :host .history-schedule tbody tr { cursor: pointer; }
+    :host .history-schedule tbody tr:hover { background: #f0f7ff; }
+    :host .history-schedule tbody tr.history-schedule-row-selected { background: #e6f2ff; }
+    :host .history-schedule .history-schedule-amount {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
     :host .history-remarks { width: calc(100% - 20px); min-height: 150px; margin: 10px; resize: vertical; border: 1px solid #d5dde6; border-radius: 4px; padding: 8px; }
     :host .history-detail-actions { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid #ddd; justify-content: space-between; }
     :host .history-detail-actions button { border: 0; border-radius: 4px; padding: 8px 14px; color: #fff; font-weight: 700; cursor: pointer; }
@@ -182,7 +195,7 @@ import { catchError, forkJoin, of } from 'rxjs';
     :host .history-detail-actions .close { background: #edf2f7; color: #17365d; }
     @media (max-width: 900px) {
       :host .history-details-grid { grid-template-columns: 1fr 1fr; }
-      :host .history-content-grid { grid-template-columns: 1fr; }
+      :host .history-content-grid { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 720px) {
       :host .history-total-summary { justify-content: flex-start; flex-wrap: wrap; gap: 10px 16px; }
@@ -204,6 +217,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   readonly scheduleLoading = signal(false);
   readonly scheduleError = signal('');
   readonly scheduleData = signal<LoanScheduleData | null>(null);
+  readonly selectedScheduleRow = signal<LoanScheduleRow | null>(null);
   readonly showOverrideModal = signal(false);
   readonly overrideSaving = signal(false);
   readonly overrideMonth = signal('');
@@ -456,6 +470,41 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     return this.scheduleData()?.schedule ?? [];
   }
 
+  selectScheduleRow(row: LoanScheduleRow): void {
+    this.selectedScheduleRow.set(row);
+  }
+
+  getScheduleSourceDocumentNo(record: LoanAdvanceRecord, row: LoanScheduleRow): string {
+    return (
+      row.source_document_no?.trim() ||
+      row.document_no?.trim() ||
+      this.scheduleData()?.document_no?.trim() ||
+      record.DocumentNo?.trim() ||
+      record.HeaderInfo?.documentNo?.trim() ||
+      '—'
+    );
+  }
+
+  getScheduleRemarks(record: LoanAdvanceRecord): string {
+    const formRemarks = this.formatDetail(
+      record.LoanPurpose || record.AdvancePurpose || record.RepaymentSchedule?.remarks,
+    );
+    const row = this.selectedScheduleRow();
+    if (!row) {
+      return formRemarks;
+    }
+
+    return [
+      `Originating Loan/Advance Form: ${this.getScheduleSourceDocumentNo(record, row)}`,
+      `Month / Due Date: ${this.formatDetail(row.payroll_month)} / ${this.formatDetail(row.due_date)}`,
+      `Installment (PKR): ${this.formatAmount(row.installment_amount)}`,
+      `Paid (PKR): ${this.formatAmount(row.paid_amount)}`,
+      `Balance (PKR): ${this.formatAmount(row.balance)}`,
+      `Line Remarks: ${this.formatDetail(row.remarks ?? undefined)}`,
+      `Form Remarks: ${formRemarks}`,
+    ].join('\n');
+  }
+
   formatSourceLabel(row: LoanScheduleRow): string {
     if (row.source === 'payroll' && row.payroll_processing_id) {
       return `Payroll #${row.payroll_processing_id}`;
@@ -473,6 +522,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   viewRecord(record: LoanAdvanceRecord): void {
     this.selectedRecord.set(record);
     this.scheduleData.set(null);
+    this.selectedScheduleRow.set(null);
     this.scheduleError.set('');
     this.scheduleLoading.set(true);
     this.showDetail.set(true);

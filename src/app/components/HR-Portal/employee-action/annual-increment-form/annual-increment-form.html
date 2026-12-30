@@ -1,0 +1,156 @@
+<div class="annual-increment-shell">
+  <app-sidebar
+    [title]="'Forms'"
+    [items]="sidebarItems"
+    [sections]="sidebarSections"
+    [isCollapsed]="sidebarCollapsed()"
+    [activeItemId]="activeSidebarItemId"
+    (folderSelected)="onFolderSelected($event)"
+    (collapsedChange)="sidebarCollapsed.set($event)">
+  </app-sidebar>
+
+  <div class="page-content-column">
+    <app-page-toolbar [showSidebarToggle]="true" (sidebarToggle)="toggleSidebar()"></app-page-toolbar>
+
+    <main class="annual-increment-page">
+      <header class="page-heading">
+        <div>
+          <p class="eyebrow">Employee Action</p>
+          <h1>Annual Increment</h1>
+          <p class="page-description">Prepare employee salary increments for the selected year.</p>
+        </div>
+        <span class="document-status">New document</span>
+      </header>
+
+      <form class="increment-form" (ngSubmit)="save('Add')">
+        <section class="form-card document-details" aria-label="Annual increment details">
+          <div class="details-grid">
+            <label class="field">
+              <span>Document No.</span>
+              <input type="text" placeholder="Assigned on save" readonly />
+            </label>
+            <label class="field">
+              <span>Increment Year</span>
+              <select [ngModel]="incrementYear" (ngModelChange)="onYearChange($event)" name="incrementYear">
+                <option *ngFor="let year of availableYears" [ngValue]="year">{{ year }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Posting Date</span>
+              <input type="date" [(ngModel)]="postingDate" name="postingDate" />
+            </label>
+            <label class="field">
+              <span>Effective Date</span>
+              <input type="date" [(ngModel)]="effectiveDate" name="effectiveDate" />
+            </label>
+            <label class="field field--remarks">
+              <span>Remarks</span>
+              <textarea [ngModel]="remarks" (ngModelChange)="onRemarksChange($event)" name="remarks" rows="2"></textarea>
+            </label>
+          </div>
+        </section>
+
+        <section class="form-card employee-section" aria-labelledby="employee-increment-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Salary revision</p>
+              <h2 id="employee-increment-title">Employee Increment Details</h2>
+            </div>
+            <button type="button" class="add-employee-button" (click)="addEmployeeRow()">+ Add employee row</button>
+          </div>
+
+          <div class="table-scroll">
+            <table class="increment-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="row-number">#</th>
+                  <th scope="col" class="employee-column">Employee Code &amp; Name</th>
+                  <th scope="col">Current Salary</th>
+                  <th scope="col">Increment %</th>
+                  <th scope="col">Increment Amount</th>
+                  <th scope="col">Incremented Salary</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let employee of employees; let index = index">
+                  <td class="row-number">{{ index + 1 }}</td>
+                  <td>
+                    <div class="employee-fields">
+                      <input
+                        type="text"
+                        [(ngModel)]="employee.employeeCode"
+                        [name]="'employeeCode' + index"
+                        aria-label="Employee code"
+                        placeholder="Employee code" />
+                      <input
+                        type="text"
+                        [(ngModel)]="employee.employeeName"
+                        [name]="'employeeName' + index"
+                        aria-label="Employee name"
+                        placeholder="Employee name" />
+                    </div>
+                  </td>
+                  <td>
+                    <input
+                      class="number-input"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      [(ngModel)]="employee.currentSalary"
+                      [name]="'currentSalary' + index"
+                      [attr.aria-label]="'Current salary for row ' + (index + 1)" />
+                  </td>
+                  <td>
+                    <div class="percentage-field">
+                      <input
+                        class="number-input"
+                        type="number"
+                        min="0"
+                        step="0.1"
+                        [(ngModel)]="employee.incrementPercentage"
+                        [name]="'incrementPercentage' + index"
+                        [attr.aria-label]="'Increment percentage for row ' + (index + 1)" />
+                      <span>%</span>
+                    </div>
+                  </td>
+                  <td class="calculated-cell">{{ formatAmount(incrementAmount(employee)) }}</td>
+                  <td class="calculated-cell">{{ formatAmount(revisedSalary(employee)) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="form-card totals-card" aria-label="Increment totals">
+          <div class="total-row">
+            <span>Total Current Salary</span>
+            <output>{{ formatAmount(totalCurrentSalary) }}</output>
+          </div>
+          <div class="total-row">
+            <span>Total Increment</span>
+            <output>{{ formatAmount(totalIncrement) }}</output>
+          </div>
+          <div class="total-row total-row--emphasis">
+            <span>Total Revised Salary</span>
+            <output>{{ formatAmount(totalRevisedSalary) }}</output>
+          </div>
+        </section>
+
+        <p *ngIf="statusMessage()" class="form-status" role="status">{{ statusMessage() }}</p>
+
+        <footer class="form-actions">
+          <button type="submit" class="action-button action-button--primary">
+            <span aria-hidden="true">＋</span> Add
+          </button>
+          <button type="button" class="action-button action-button--secondary" (click)="save('Update')">
+            <span aria-hidden="true">✎</span> Update
+          </button>
+          <button type="button" class="action-button action-button--neutral" (click)="cancel()">
+            <span aria-hidden="true">×</span> Cancel
+          </button>
+          <button type="button" class="reset-button" (click)="clearForm()">Clear fields</button>
+        </footer>
+      </form>
+    </main>
+  </div>
+</div>

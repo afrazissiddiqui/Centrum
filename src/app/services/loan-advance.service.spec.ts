@@ -89,4 +89,67 @@ describe('LoanAdvanceService previous loans', () => {
       { amount: 5000, paid: 1000, balance: 4000, status: 'active' },
     ]);
   });
+
+  it('sums separate loan requests for the same employee without reusing the prior-loan balance', () => {
+    service.fetchLoanAdvances().subscribe();
+    httpMock.expectOne(publicApiUrl('loan-advance-list')).flush([
+      {
+        id: 1,
+        headerInfo: { employeeID: 'USER-1' },
+        loanDetail: {
+          newLoanRequest: { loanType: 'Personal Loan', loanAmountRequested: '10000' },
+        },
+        status: 'active',
+      },
+      {
+        id: 2,
+        headerInfo: { employeeID: 'USER-1' },
+        loanDetail: {
+          loanAmount: '10000',
+          loanBalance: '10000',
+          loanAmountDeductedTillNow: '0',
+          newLoanRequest: { loanType: 'Personal Loan', loanAmountRequested: '20000' },
+        },
+        status: 'active',
+      },
+    ]);
+
+    expect(
+      service.getPreviousLoans('user-1').reduce((total, loan) => total + loan.balance, 0),
+    ).toBe(30000);
+  });
+
+  it('subtracts payments from the matching loan before summing the employee balance', () => {
+    service.fetchLoanAdvances().subscribe();
+    httpMock.expectOne(publicApiUrl('loan-advance-list')).flush([
+      {
+        id: 1,
+        headerInfo: { employeeID: 'USER-1' },
+        loanDetail: {
+          loanAmount: '0',
+          loanAmountDeductedTillNow: '4000',
+          loanBalance: '6000',
+          existingLoan: 'No',
+          newLoanRequest: { loanType: 'Personal Loan', loanAmountRequested: '10000' },
+        },
+        status: 'active',
+      },
+      {
+        id: 2,
+        headerInfo: { employeeID: 'USER-1' },
+        loanDetail: {
+          existingLoan: 'Yes',
+          loanAmount: '6000',
+          loanBalance: '6000',
+          loanAmountDeductedTillNow: '4000',
+          newLoanRequest: { loanType: 'Personal Loan', loanAmountRequested: '20000' },
+        },
+        status: 'active',
+      },
+    ]);
+
+    expect(
+      service.getPreviousLoans('USER-1').reduce((total, loan) => total + loan.balance, 0),
+    ).toBe(26000);
+  });
 });

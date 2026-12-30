@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LoanAdvanceRecord,
   LoanScheduleData,
+  LoanScheduleRow,
 } from '../../../../services/loan-advance.service';
 import { LoanAdvanceHistoryFormComponent } from './loan-advance-history-form';
 
@@ -41,6 +42,54 @@ describe('LoanAdvanceHistoryFormComponent schedule month filter', () => {
     expect(matchesScheduleMonth('2026-03', [
       { payroll_month: '', due_date: '31-03-2026' },
     ])).toBe(true);
+  });
+});
+
+describe('LoanAdvanceHistoryFormComponent schedule row details', () => {
+  function createComponent(
+    scheduleDocumentNo: string,
+    selectedRow: LoanScheduleRow,
+  ): LoanAdvanceHistoryFormComponent {
+    const component = Object.create(LoanAdvanceHistoryFormComponent.prototype) as LoanAdvanceHistoryFormComponent;
+    Object.assign(component, {
+      scheduleData: () => ({ document_no: scheduleDocumentNo }),
+      selectedScheduleRow: () => selectedRow,
+    });
+    return component;
+  }
+
+  it('prefers a row-specific form number over the schedule form number', () => {
+    const row = {
+      source_document_no: 'LA-00014',
+      payroll_month: '2026-12',
+      due_date: '2026-12-31',
+      installment_amount: 6000,
+      paid_amount: 0,
+      balance: 6000,
+      remarks: null,
+    } as LoanScheduleRow;
+    const component = createComponent('LA-00013', row);
+
+    expect(component.getScheduleRemarks({} as LoanAdvanceRecord)).toContain(
+      'Originating Loan/Advance Form: LA-00014',
+    );
+    expect(component.getScheduleRemarks({} as LoanAdvanceRecord)).toContain('Installment (PKR): 6,000.00');
+  });
+
+  it('uses the schedule form number when a row has no separate source form number', () => {
+    const row = {
+      payroll_month: '2026-12',
+      due_date: '2026-12-31',
+      installment_amount: 6000,
+      paid_amount: 0,
+      balance: 6000,
+      remarks: null,
+    } as LoanScheduleRow;
+    const component = createComponent('LA-00013', row);
+
+    expect(component.getScheduleRemarks({} as LoanAdvanceRecord)).toContain(
+      'Originating Loan/Advance Form: LA-00013',
+    );
   });
 });
 

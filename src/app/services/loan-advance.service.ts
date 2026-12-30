@@ -214,6 +214,8 @@ export interface LoanAdvancePostToSapResponse {
 
 export interface LoanScheduleRow {
   sr: number;
+  source_document_no?: string;
+  document_no?: string;
   payroll_month: string;
   due_date: string;
   installment_amount: number;
@@ -319,13 +321,26 @@ export class LoanAdvanceService {
     return this.loanList()
       .filter((loan) => String(loan.EmployeeID || '').trim().toLowerCase() === code)
       .map((loan) => {
-        const amount =
+        const requestAmount =
           this.parseAmount(loan.LoanDetail?.newLoanRequest?.loanAmountRequested) ||
-          this.parseAmount(loan.LoanAmountRequested) ||
-          this.parseAmount(loan.LoanDetail?.loanAmount);
-        const paid = this.parseAmount(loan.LoanDetail?.loanAmountDeductedTillNow);
-        const balance =
-          this.parseAmount(loan.LoanDetail?.loanBalance) || Math.max(amount - paid, 0);
+          this.parseAmount(loan.LoanAmountRequested);
+        const hasRequestAmount = requestAmount > 0;
+        const amount = requestAmount || this.parseAmount(loan.LoanDetail?.loanAmount);
+        const hasPriorLoans =
+          String(loan.LoanDetail?.existingLoan ?? '').trim().toLowerCase() === 'yes' ||
+          this.parseAmount(loan.LoanDetail?.loanAmount) > 0;
+        const paid = this.hasAmountValue(loan.TotalPaidAmount)
+          ? this.parseAmount(loan.TotalPaidAmount)
+          : hasRequestAmount && hasPriorLoans
+            ? 0
+            : this.parseAmount(loan.LoanDetail?.loanAmountDeductedTillNow);
+        const balance = this.hasAmountValue(loan.RemainingBalance)
+          ? this.parseAmount(loan.RemainingBalance)
+          : hasRequestAmount
+            ? Math.max(amount - paid, 0)
+            : this.hasAmountValue(loan.LoanDetail?.loanBalance)
+              ? this.parseAmount(loan.LoanDetail.loanBalance)
+              : Math.max(amount - paid, 0);
 
         return {
           type:
@@ -1484,5 +1499,10 @@ export class LoanAdvanceService {
   private parseAmount(value: unknown): number {
     const parsed = Number.parseFloat(String(value ?? '').replace(/,/g, '').trim());
     return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  private hasAmountValue(value: unknown): boolean {
+    const text = String(value ?? '').replace(/,/g, '').trim();
+    return text !== '' && text !== '—' && Number.isFinite(Number.parseFloat(text));
   }
 }

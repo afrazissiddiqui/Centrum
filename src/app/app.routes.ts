@@ -157,6 +157,11 @@ export const routes: Routes = [
     canActivate: [authGuard, requirePermission('loan_advance_form', 'list')],
   },
   {
+    path: 'employee-action/annual-increment-form',
+    loadComponent: () => import('./components/HR-Portal/employee-action/annual-increment-form/annual-increment-form').then((m) => m.AnnualIncrementFormComponent),
+    canActivate: [authGuard],
+  },
+  {
     path: 'employee-action/leave-application-form',
     loadComponent: () => import('./components/HR-Portal/employee-action/leave-application-form/leave-application-form').then((m) => m.LeaveApplicationFormComponent),
     canActivate: [authGuard, requirePermission('leave_application_form', 'list')],

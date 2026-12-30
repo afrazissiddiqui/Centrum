@@ -25,6 +25,7 @@ const EXACT_TITLES: Record<string, string> = {
   'employee-action/expense-reimbursement-form/edit': 'Update Expense Reimbursement',
   'employee-action/loan-advance-form': 'Loan / Advance Form',
   'employee-action/loan-advance-form/create': 'Loan / Advance Form',
+  'employee-action/annual-increment-form': 'Annual Increment',
   'employee-action/leave-application-form': 'Leave Application Form',
   'employee-action/leave-application-form/create': 'Leave Application Form',
   'employee-action/leave-application-form/edit': 'Update Leave Request',
