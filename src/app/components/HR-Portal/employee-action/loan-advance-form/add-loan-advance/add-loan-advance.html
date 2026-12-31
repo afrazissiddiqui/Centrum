@@ -172,7 +172,7 @@
             </div>
             <div class="cjr-row">
               <label>Start Date:</label>
-              <input type="date" [ngModel]="startDate()" (ngModelChange)="startDate.set($event)" />
+              <input type="date" [ngModel]="startDate()" (ngModelChange)="onStartDateChange($event)" />
             </div>
           </div>
 
@@ -250,6 +250,10 @@
           <div class="la-balance-copy">
             <span>Remaining Balance of Previous Loan</span>
             <strong>PKR {{ formatAmount(previousLoanBalance()) }}</strong>
+          </div>
+          <div class="la-balance-copy la-balance-copy--total">
+            <span>Total Outstanding After This Request</span>
+            <strong>PKR {{ formatAmount(totalLoanBalanceAfterRequest()) }}</strong>
           </div>
           <div class="la-balance-note">
             <strong>Note:</strong>

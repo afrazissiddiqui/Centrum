@@ -312,35 +312,27 @@ export class LoanAdvanceService {
 
   readonly loans = this.loanList.asReadonly();
 
-  getPreviousLoans(employeeId: string): LoanAdvancePreviousLoan[] {
+  getPreviousLoans(employeeId: string, newLoanStartDate?: string): LoanAdvancePreviousLoan[] {
     const code = employeeId.trim().toLowerCase();
     if (!code) {
       return [];
     }
 
+    const newLoanStartMonth = this.toLoanMonthNumber(newLoanStartDate);
     return this.loanList()
       .filter((loan) => String(loan.EmployeeID || '').trim().toLowerCase() === code)
       .map((loan) => {
-        const requestAmount =
+        const amount =
           this.parseAmount(loan.LoanDetail?.newLoanRequest?.loanAmountRequested) ||
-          this.parseAmount(loan.LoanAmountRequested);
-        const hasRequestAmount = requestAmount > 0;
-        const amount = requestAmount || this.parseAmount(loan.LoanDetail?.loanAmount);
-        const hasPriorLoans =
-          String(loan.LoanDetail?.existingLoan ?? '').trim().toLowerCase() === 'yes' ||
-          this.parseAmount(loan.LoanDetail?.loanAmount) > 0;
-        const paid = this.hasAmountValue(loan.TotalPaidAmount)
-          ? this.parseAmount(loan.TotalPaidAmount)
-          : hasRequestAmount && hasPriorLoans
-            ? 0
-            : this.parseAmount(loan.LoanDetail?.loanAmountDeductedTillNow);
-        const balance = this.hasAmountValue(loan.RemainingBalance)
-          ? this.parseAmount(loan.RemainingBalance)
-          : hasRequestAmount
-            ? Math.max(amount - paid, 0)
-            : this.hasAmountValue(loan.LoanDetail?.loanBalance)
-              ? this.parseAmount(loan.LoanDetail.loanBalance)
-              : Math.max(amount - paid, 0);
+          this.parseAmount(loan.LoanAmountRequested) ||
+          this.parseAmount(loan.LoanDetail?.loanAmount);
+        const paidValue = loan.LoanDetail?.loanAmountDeductedTillNow || loan.TotalPaidAmount;
+        const paid = this.parseAmount(paidValue);
+        const recordedBalance = loan.LoanDetail?.loanBalance || loan.RemainingBalance;
+        const parsedBalance = recordedBalance && recordedBalance.trim() !== '—'
+          ? this.parseAmount(recordedBalance)
+          : 0;
+        const balance = parsedBalance > 0 ? parsedBalance : Math.max(amount - paid, 0);
 
         return {
           type:
@@ -351,9 +343,81 @@ export class LoanAdvanceService {
           paid,
           balance,
           status: loan.Status || 'Active',
+          repaymentWindow: this.getLoanRepaymentWindow(loan),
         };
       })
-      .filter((loan) => loan.amount > 0);
+      .filter((loan) =>
+        loan.amount > 0 &&
+        (
+          newLoanStartMonth === null ||
+          (
+            loan.balance > 0 &&
+            loan.repaymentWindow.start !== null &&
+            loan.repaymentWindow.end !== null &&
+            newLoanStartMonth >= loan.repaymentWindow.start &&
+            newLoanStartMonth <= loan.repaymentWindow.end
+          )
+        ),
+      )
+      .map(({ repaymentWindow: _repaymentWindow, ...loan }) => loan);
+  }
+
+  private getLoanRepaymentWindow(loan: LoanAdvanceRecord): { start: number | null; end: number | null } {
+    const scheduleMonths = (loan.RepaymentSchedule?.schedule ?? [])
+      .map((row) => this.toLoanMonthNumber(row.month))
+      .filter((month): month is number => month !== null)
+      .sort((a, b) => a - b);
+    const start =
+      this.toLoanMonthNumber(loan.LoanDetail?.newLoanRequest?.loanStartMonth) ??
+      this.toLoanMonthNumber(loan.RepaymentSchedule?.repaymentStartDate) ??
+      this.toLoanMonthNumber(loan.LoanDetail?.loanAcquiredDate) ??
+      scheduleMonths[0] ??
+      null;
+    const end =
+      this.toLoanMonthNumber(loan.LoanDetail?.newLoanRequest?.loanEndMonth) ??
+      this.toLoanMonthNumber(loan.LoanDetail?.loanEndingDate) ??
+      scheduleMonths[scheduleMonths.length - 1] ??
+      this.getLoanRepaymentEndMonth(start, loan);
+
+    return { start, end };
+  }
+
+  private getLoanRepaymentEndMonth(startMonth: number | null, loan: LoanAdvanceRecord): number | null {
+    if (startMonth === null) {
+      return null;
+    }
+
+    const tenure = Math.ceil(this.parseAmount(
+      loan.LoanDetail?.newLoanRequest?.loanTenure ||
+      loan.LoanDetail?.newLoanRequest?.noOfInstallments ||
+      loan.RepaymentSchedule?.tenure ||
+      loan.NoOfInstallments,
+    ));
+    return tenure > 0 ? startMonth + tenure - 1 : null;
+  }
+
+  private toLoanMonthNumber(value: string | undefined): number | null {
+    const normalized = (value ?? '').trim();
+    const yearMonth = /^(\d{4})[-/](\d{1,2})/.exec(normalized);
+    if (yearMonth) {
+      const year = Number(yearMonth[1]);
+      const month = Number(yearMonth[2]);
+      return month >= 1 && month <= 12 ? year * 12 + month - 1 : null;
+    }
+
+    const dayMonthYear = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(normalized);
+    if (dayMonthYear) {
+      const month = Number(dayMonthYear[2]);
+      const year = Number(dayMonthYear[3]);
+      return month >= 1 && month <= 12 ? year * 12 + month - 1 : null;
+    }
+
+    const parsedDate = Date.parse(normalized);
+    if (!Number.isFinite(parsedDate)) {
+      return null;
+    }
+    const parsed = new Date(parsedDate);
+    return parsed.getUTCFullYear() * 12 + parsed.getUTCMonth();
   }
 
   fetchLoanAdvances(): Observable<LoanAdvanceRecord[]> {
@@ -1499,10 +1563,5 @@ export class LoanAdvanceService {
   private parseAmount(value: unknown): number {
     const parsed = Number.parseFloat(String(value ?? '').replace(/,/g, '').trim());
     return Number.isFinite(parsed) ? parsed : 0;
-  }
-
-  private hasAmountValue(value: unknown): boolean {
-    const text = String(value ?? '').replace(/,/g, '').trim();
-    return text !== '' && text !== '—' && Number.isFinite(Number.parseFloat(text));
   }
 }

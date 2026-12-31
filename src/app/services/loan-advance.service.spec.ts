@@ -90,66 +90,101 @@ describe('LoanAdvanceService previous loans', () => {
     ]);
   });
 
-  it('sums separate loan requests for the same employee without reusing the prior-loan balance', () => {
+  it('combines concurrent outstanding loans into a 30000 balance', () => {
     service.fetchLoanAdvances().subscribe();
     httpMock.expectOne(publicApiUrl('loan-advance-list')).flush([
       {
-        id: 1,
-        headerInfo: { employeeID: 'USER-1' },
+        id: 3,
+        headerInfo: { employeeID: 'Emp-000000003' },
         loanDetail: {
-          newLoanRequest: { loanType: 'Personal Loan', loanAmountRequested: '10000' },
+          loanBalance: '10000',
+          newLoanRequest: {
+            loanType: 'Personal Loan',
+            loanAmountRequested: '10000',
+            loanStartMonth: '2026-01',
+            loanEndMonth: '2026-12',
+          },
         },
-        status: 'active',
       },
       {
-        id: 2,
-        headerInfo: { employeeID: 'USER-1' },
+        id: 4,
+        headerInfo: { employeeID: 'Emp-000000003' },
         loanDetail: {
-          loanAmount: '10000',
-          loanBalance: '10000',
-          loanAmountDeductedTillNow: '0',
-          newLoanRequest: { loanType: 'Personal Loan', loanAmountRequested: '20000' },
+          loanBalance: '20000',
+          newLoanRequest: {
+            loanType: 'Personal Loan',
+            loanAmountRequested: '20000',
+            loanStartMonth: '2026-03',
+            loanEndMonth: '2027-02',
+          },
         },
-        status: 'active',
       },
     ]);
 
-    expect(
-      service.getPreviousLoans('user-1').reduce((total, loan) => total + loan.balance, 0),
-    ).toBe(30000);
+    const previousLoans = service.getPreviousLoans('Emp-000000003', '2026-06-15');
+    expect(previousLoans.map((loan) => loan.balance)).toEqual([10000, 20000]);
+    expect(previousLoans.reduce((total, loan) => total + loan.balance, 0)).toBe(30000);
   });
 
-  it('subtracts payments from the matching loan before summing the employee balance', () => {
+  it('combines only outstanding balances active on the new loan start date', () => {
     service.fetchLoanAdvances().subscribe();
     httpMock.expectOne(publicApiUrl('loan-advance-list')).flush([
       {
-        id: 1,
-        headerInfo: { employeeID: 'USER-1' },
+        id: 5,
+        headerInfo: { employeeID: 'Emp-000000003' },
         loanDetail: {
-          loanAmount: '0',
-          loanAmountDeductedTillNow: '4000',
           loanBalance: '6000',
-          existingLoan: 'No',
-          newLoanRequest: { loanType: 'Personal Loan', loanAmountRequested: '10000' },
+          loanAmountDeductedTillNow: '4000',
+          newLoanRequest: {
+            loanType: 'Personal Loan',
+            loanAmountRequested: '10000',
+            loanStartMonth: '2026-01',
+            loanEndMonth: '2026-12',
+          },
         },
-        status: 'active',
       },
       {
-        id: 2,
-        headerInfo: { employeeID: 'USER-1' },
+        id: 6,
+        headerInfo: { employeeID: 'Emp-000000003' },
         loanDetail: {
-          existingLoan: 'Yes',
-          loanAmount: '6000',
-          loanBalance: '6000',
-          loanAmountDeductedTillNow: '4000',
-          newLoanRequest: { loanType: 'Personal Loan', loanAmountRequested: '20000' },
+          loanBalance: '20000',
+          newLoanRequest: {
+            loanType: 'Personal Loan',
+            loanAmountRequested: '20000',
+            loanStartMonth: '2026-03',
+            loanEndMonth: '2027-02',
+          },
         },
-        status: 'active',
+      },
+      {
+        id: 7,
+        headerInfo: { employeeID: 'Emp-000000003' },
+        loanDetail: {
+          loanBalance: '1000',
+          newLoanRequest: {
+            loanAmountRequested: '1000',
+            loanStartMonth: '2025-01',
+            loanEndMonth: '2026-07',
+          },
+        },
+      },
+      {
+        id: 8,
+        headerInfo: { employeeID: 'Emp-000000003' },
+        loanDetail: {
+          loanBalance: '0',
+          loanAmountDeductedTillNow: '5000',
+          newLoanRequest: {
+            loanAmountRequested: '5000',
+            loanStartMonth: '2026-01',
+            loanEndMonth: '2026-12',
+          },
+        },
       },
     ]);
 
-    expect(
-      service.getPreviousLoans('USER-1').reduce((total, loan) => total + loan.balance, 0),
-    ).toBe(26000);
+    const previousLoans = service.getPreviousLoans('Emp-000000003', '2026-08-01');
+    expect(previousLoans.map((loan) => loan.balance)).toEqual([6000, 20000]);
+    expect(previousLoans.reduce((total, loan) => total + loan.balance, 0)).toBe(26000);
   });
 });

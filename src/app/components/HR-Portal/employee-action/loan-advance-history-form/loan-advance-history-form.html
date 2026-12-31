@@ -18,7 +18,7 @@
       </label>
       <label class="history-filter">
         Schedule Month
-        <input type="month" [(ngModel)]="scheduleMonth" (ngModelChange)="applyFilters()" />
+        <input type="month" [ngModel]="scheduleMonth" (ngModelChange)="onScheduleMonthChange($event)" />
       </label>
       <label class="history-filter">
         Branch
@@ -76,7 +76,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let item of paginatedList" (click)="viewRecord(item)" style="cursor: pointer;">
+            <tr *ngFor="let item of paginatedList; trackBy: trackByRecordId" (click)="viewRecord(item)" style="cursor: pointer;">
               <td><input type="checkbox" [(ngModel)]="item.selected" /></td>
               <td>{{ formatDetail(item.EmployeeID) }}</td>
               <td>{{ formatDetail(item.EmployeeName) }}</td>

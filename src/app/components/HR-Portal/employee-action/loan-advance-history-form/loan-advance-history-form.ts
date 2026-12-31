@@ -21,7 +21,16 @@ import {
   GL_ACCOUNT_BRANCH_OPTIONS,
   resolveBranchCode,
 } from '../../../setup/gl-account-determination/gl-account-branch.options';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, from, map, mergeMap, of, toArray } from 'rxjs';
+
+interface LoanAdvanceHistoryEntry extends LoanAdvanceRecord {
+  groupedRecords: LoanAdvanceRecord[];
+}
+
+const PKR_FORMATTER = new Intl.NumberFormat('en-PK', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 @Component({
   selector: 'app-loan-advance-history-form',
@@ -213,6 +222,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   readonly activeSidebarItemId = 'loan-advance-history-form';
   readonly sidebarCollapsed = signal(false);
   readonly selectedRecord = signal<LoanAdvanceRecord | null>(null);
+  readonly selectedGroupRecords = signal<LoanAdvanceRecord[]>([]);
   readonly showDetail = signal(false);
   readonly scheduleLoading = signal(false);
   readonly scheduleError = signal('');
@@ -226,6 +236,10 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   readonly overrideRemarks = signal('');
   readonly Math = Math;
   private readonly scheduleCache = new Map<number, LoanScheduleData>();
+  private scheduleCacheRevision = 0;
+  private filteredListCacheSource: LoanAdvanceRecord[] | null = null;
+  private filteredListCacheKey = '';
+  private filteredListCache: LoanAdvanceRecord[] = [];
   private scheduleFilterLoaded = false;
   scheduleFilterLoading = false;
 
@@ -257,7 +271,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     });
 
     this.loanService.fetchLoanAdvances().subscribe({
-      next: (records) => this.loadScheduleFilterData(records),
+      next: () => this.applyFilters(),
       error: (error: unknown) => {
         this.alertService.error(
           'Load Failed',
@@ -267,7 +281,12 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     });
   }
 
-  private loadScheduleFilterData(records: LoanAdvanceRecord[]): void {
+  private loadScheduleFilterData(): void {
+    if (this.scheduleFilterLoaded || this.scheduleFilterLoading) {
+      return;
+    }
+
+    const records = this.historyList.filter((record) => !this.scheduleCache.has(record.Id));
     if (records.length === 0) {
       this.scheduleFilterLoaded = true;
       this.scheduleFilterLoading = false;
@@ -275,23 +294,275 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     }
 
     this.scheduleFilterLoading = true;
-    forkJoin(records.map((record) =>
-      this.loanService.fetchLoanSchedule(record.Id).pipe(
-        catchError(() => of(null)),
-      ),
-    )).subscribe((responses) => {
-      responses.forEach((response, index) => {
-        if (response?.data) {
-          this.scheduleCache.set(records[index].Id, response.data);
+    from(records).pipe(
+      mergeMap((record) =>
+        this.loanService.fetchLoanSchedule(record.Id).pipe(
+          map((response) => ({ id: record.Id, data: response.data, error: null as unknown })),
+          catchError((error: unknown) => of({ id: record.Id, data: null, error })),
+        ),
+      4),
+      toArray(),
+    ).subscribe({
+      next: (responses) => {
+        let failedCount = 0;
+        responses.forEach((response) => {
+          if (response.data) {
+            this.scheduleCache.set(response.id, response.data);
+          } else {
+            failedCount += 1;
+          }
+        });
+        this.scheduleCacheRevision += 1;
+        this.scheduleFilterLoaded = true;
+        this.scheduleFilterLoading = false;
+        if (failedCount > 0) {
+          this.alertService.error(
+            'Schedule Filter Load Failed',
+            `Could not load schedules for ${failedCount} loan record${failedCount === 1 ? '' : 's'}.`,
+          );
         }
-      });
-      this.scheduleFilterLoaded = true;
-      this.scheduleFilterLoading = false;
+        this.applyFilters();
+      },
+      error: (error: unknown) => {
+        this.scheduleFilterLoading = false;
+        this.alertService.error(
+          'Schedule Filter Load Failed',
+          formatApiErrorMessage(error, 'Failed to load payment schedules for filtering.'),
+        );
+      },
     });
   }
 
   get historyList(): LoanAdvanceRecord[] {
     return this.loanService.loans();
+  }
+
+  private groupOverlappingLoans(records: LoanAdvanceRecord[]): LoanAdvanceHistoryEntry[] {
+    const sortedRecords = [...records].sort((left, right) => {
+      const dateDifference =
+        this.getDateTimestamp(left.RequestDate) - this.getDateTimestamp(right.RequestDate);
+      return dateDifference || left.Id - right.Id;
+    });
+    const groups: LoanAdvanceHistoryEntry[] = [];
+    const employeeGroups = new Map<string, LoanAdvanceHistoryEntry[]>();
+
+    for (const record of sortedRecords) {
+      const employeeCode = String(record.EmployeeID ?? '').trim().toLowerCase();
+      const isLoan = this.getRequestType(record) === 'Loan';
+      const candidates = isLoan && employeeCode ? employeeGroups.get(employeeCode) ?? [] : [];
+      let matchingGroup: LoanAdvanceHistoryEntry | undefined;
+      for (let index = candidates.length - 1; index >= 0; index -= 1) {
+        const group = candidates[index];
+        if (group.groupedRecords.some(
+          (previousLoan) => this.getOutstandingBalanceAtDate(previousLoan, record.RequestDate) > 0,
+        )) {
+          matchingGroup = group;
+          break;
+        }
+      }
+
+      if (matchingGroup) {
+        matchingGroup.groupedRecords.push(record);
+        Object.assign(matchingGroup, this.createHistoryEntry(matchingGroup.groupedRecords));
+      } else {
+        const group = this.createHistoryEntry([record]);
+        groups.push(group);
+        if (isLoan && employeeCode) {
+          const employeeRecords = employeeGroups.get(employeeCode) ?? [];
+          employeeRecords.push(group);
+          employeeGroups.set(employeeCode, employeeRecords);
+        }
+      }
+    }
+
+    return groups;
+  }
+
+  private createHistoryEntry(records: LoanAdvanceRecord[]): LoanAdvanceHistoryEntry {
+    const first = records[0];
+    if (records.length === 1) {
+      return { ...first, groupedRecords: records };
+    }
+
+    const requestedAmount = records.reduce(
+      (total, record) => total + this.getAmount(this.getRequestedAmount(record)),
+      0,
+    );
+    const paidAmount = records.reduce(
+      (total, record) => total + this.getAmount(this.getPaidAmount(record)),
+      0,
+    );
+    const remainingBalance = records.reduce(
+      (total, record) => total + this.getAmount(this.getBalance(record)),
+      0,
+    );
+    const documentNumbers = records.map((record) => record.DocumentNo).filter(Boolean);
+
+    return {
+      ...first,
+      DocumentNo: documentNumbers.join(', '),
+      LoanAmountRequested: String(requestedAmount),
+      LoanDetail: {
+        ...first.LoanDetail,
+        loanAmount: String(requestedAmount),
+        newLoanRequest: {
+          ...first.LoanDetail.newLoanRequest,
+          loanAmountRequested: String(requestedAmount),
+        },
+      },
+      TotalPaidAmount: String(paidAmount),
+      RemainingBalance: String(remainingBalance),
+      RepaymentStatus: remainingBalance <= 0 ? 'settled' : paidAmount > 0 ? 'partial' : 'unpaid',
+      groupedRecords: records,
+    };
+  }
+
+  private getGroupedRecords(record: LoanAdvanceRecord): LoanAdvanceRecord[] {
+    return 'groupedRecords' in record
+      ? (record as LoanAdvanceHistoryEntry).groupedRecords
+      : [record];
+  }
+
+  private getOutstandingBalanceAtDate(record: LoanAdvanceRecord, date: string): number {
+    const timestamp = this.getDateTimestamp(date);
+    if (!Number.isFinite(timestamp)) {
+      return 0;
+    }
+
+    const scheduledRows = (this.scheduleCache.get(record.Id)?.schedule ?? [])
+      .map((row) => ({ row, timestamp: this.getScheduleRowTimestamp(row) }))
+      .filter((entry) => Number.isFinite(entry.timestamp));
+    const rowsBeforeDate = scheduledRows
+      .filter((entry) => entry.timestamp < timestamp)
+      .sort((left, right) => left.timestamp - right.timestamp);
+
+    if (rowsBeforeDate.length > 0) {
+      return Math.max(rowsBeforeDate[rowsBeforeDate.length - 1].row.balance, 0);
+    }
+
+    if (scheduledRows.some((entry) => entry.timestamp >= timestamp)) {
+      return this.getAmount(this.getRequestedAmount(record));
+    }
+
+    return this.getAmount(this.getBalance(record));
+  }
+
+  private buildMergedScheduleData(records: LoanAdvanceRecord[]): LoanScheduleData {
+    const schedules = records.map((record) => ({
+      record,
+      data: this.scheduleCache.get(record.Id),
+      rows: (this.scheduleCache.get(record.Id)?.schedule ?? [])
+        .map((row) => ({
+          row,
+          timestamp: this.getScheduleRowTimestamp(row),
+        }))
+        .filter((entry) => Number.isFinite(entry.timestamp)),
+    }));
+    const events = new Map<number, {
+      additions: LoanAdvanceRecord[];
+      payments: Array<{ record: LoanAdvanceRecord; row: LoanScheduleRow }>;
+    }>();
+    const getEvent = (timestamp: number) => {
+      let event = events.get(timestamp);
+      if (!event) {
+        event = { additions: [], payments: [] };
+        events.set(timestamp, event);
+      }
+      return event;
+    };
+
+    records.slice(1).forEach((record) => {
+      const timestamp = this.getDateTimestamp(record.RequestDate);
+      if (Number.isFinite(timestamp)) {
+        getEvent(timestamp).additions.push(record);
+      }
+    });
+    schedules.forEach(({ record, rows }) => {
+      rows.forEach(({ row, timestamp }) => getEvent(timestamp).payments.push({ record, row }));
+    });
+
+    const schedule = [...events.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([timestamp, event], index): LoanScheduleRow => {
+        const activeLoans = schedules.filter(({ record }) => {
+          const loanDate = this.getDateTimestamp(record.RequestDate);
+          return !Number.isFinite(loanDate) || loanDate <= timestamp;
+        });
+        const balance = activeLoans.reduce((total, item) => {
+          const latestRow = item.rows
+            .filter((scheduled) => scheduled.timestamp <= timestamp)
+            .sort((left, right) => right.timestamp - left.timestamp)[0]?.row;
+          return total + Math.max(
+            latestRow?.balance ?? this.getAmount(this.getRequestedAmount(item.record)),
+            0,
+          );
+        }, 0);
+        const additions = event.additions.map((record) =>
+          `Additional loan added on ${this.formatTimestamp(timestamp)}: ${record.DocumentNo}`,
+        );
+        const sourceDocuments = [...new Set([
+          ...event.additions.map((record) => record.DocumentNo),
+          ...event.payments.map(({ record }) => record.DocumentNo),
+        ].filter(Boolean))];
+        const remarks = [...additions, ...event.payments
+          .map(({ row }) => row.remarks?.trim())
+          .filter((remark): remark is string => !!remark)];
+        const paymentRows = event.payments.map(({ row }) => row);
+        const eventDate = new Date(timestamp);
+        const payrollMonth = paymentRows.find((row) => row.payroll_month)?.payroll_month ||
+          `${eventDate.getUTCFullYear()}-${String(eventDate.getUTCMonth() + 1).padStart(2, '0')}`;
+        const paidAmount = paymentRows.reduce((total, row) => total + row.paid_amount, 0);
+
+        return {
+          sr: index + 1,
+          source_document_no: sourceDocuments.join(', '),
+          document_no: sourceDocuments.join(', '),
+          payroll_month: payrollMonth,
+          due_date: paymentRows.find((row) => row.due_date)?.due_date || this.formatTimestamp(timestamp),
+          installment_amount: paymentRows.reduce((total, row) => total + row.installment_amount, 0),
+          paid_amount: paidAmount,
+          balance,
+          status: balance <= 0 ? 'Paid' : event.additions.length ? 'New loan added' : paidAmount > 0 ? 'Partial' : 'Pending',
+          source: event.additions.length ? 'new_loan' : 'combined',
+          payroll_processing_id: null,
+          override_type: null,
+          override_amount: null,
+          remarks: remarks.join('\n') || null,
+          editable: false,
+        };
+      });
+
+    const originalAmount = schedules.reduce(
+      (total, item) => total + this.getAmount(this.getRequestedAmount(item.record)),
+      0,
+    );
+    const totalPaidAmount = schedules.reduce(
+      (total, item) => total + (item.data?.total_paid_amount ?? this.getAmount(this.getPaidAmount(item.record))),
+      0,
+    );
+    const remainingBalance = schedules.reduce(
+      (total, item) => total + (item.data?.remaining_balance ?? this.getAmount(this.getBalance(item.record))),
+      0,
+    );
+    return {
+      loan_advance_id: records[0].Id,
+      document_no: records.map((record) => record.DocumentNo).filter(Boolean).join(', '),
+      employee_id: records[0].EmployeeID,
+      employee_name: records[0].EmployeeName,
+      request_type: 'Loan',
+      status: records.some((record) => record.Status !== 'Approved') ? 'Pending' : 'Approved',
+      sap_je_number: null,
+      original_amount: originalAmount,
+      total_paid_amount: totalPaidAmount,
+      remaining_balance: remainingBalance,
+      installment_amount: schedules.reduce(
+        (total, item) => total + (item.data?.installment_amount ?? 0),
+        0,
+      ),
+      repayment_status: remainingBalance <= 0 ? 'settled' : totalPaidAmount > 0 ? 'partial' : 'unpaid',
+      schedule,
+      overrides: schedules.flatMap((item) => item.data?.overrides ?? []),
+    };
   }
 
   get departments(): string[] {
@@ -310,37 +581,73 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   get filteredList(): LoanAdvanceRecord[] {
-    let list = [...this.historyList];
+    const records = this.historyList;
+    const cacheKey = JSON.stringify([
+      this.departmentFilter,
+      this.employeeFilter,
+      this.transactionTypeFilter,
+      this.branchFilter,
+      this.documentFromDate,
+      this.documentToDate,
+      this.scheduleMonth,
+      this.scheduleFilterLoaded,
+      this.searchText,
+      this.sortColumn,
+      this.sortDirection,
+      this.scheduleCacheRevision,
+    ]);
+    if (this.filteredListCacheSource === records && this.filteredListCacheKey === cacheKey) {
+      return this.filteredListCache;
+    }
+
+    let list = this.groupOverlappingLoans(records);
     if (this.departmentFilter) {
-      list = list.filter((item) => item.Department === this.departmentFilter);
+      list = list.filter((item) =>
+        item.groupedRecords.some((record) => record.Department === this.departmentFilter),
+      );
     }
     if (this.employeeFilter) {
       list = list.filter((item) =>
-        `${item.EmployeeID}|${item.EmployeeName}` === this.employeeFilter,
+        item.groupedRecords.some((record) =>
+          `${record.EmployeeID}|${record.EmployeeName}` === this.employeeFilter,
+        ),
       );
     }
     if (this.transactionTypeFilter !== 'All Types') {
       list = list.filter((item) => this.getRequestType(item) === this.transactionTypeFilter);
     }
     if (this.branchFilter) {
-      list = list.filter((item) => resolveBranchCode(item.Location ?? '') === this.branchFilter);
+      list = list.filter((item) =>
+        item.groupedRecords.some(
+          (record) => resolveBranchCode(record.Location ?? '') === this.branchFilter,
+        ),
+      );
     }
-    list = list.filter((item) => this.isWithinDocumentDateRange(item.RequestDate));
-    list = list.filter((item) => this.isWithinScheduleMonth(item));
+    list = list.filter((item) =>
+      item.groupedRecords.some((record) => this.isWithinDocumentDateRange(record.RequestDate)),
+    );
+    list = list.filter((item) =>
+      item.groupedRecords.some((record) =>
+        this.isWithinScheduleMonth(record) ||
+        (item.groupedRecords.length > 1 && this.isValueInScheduleMonth(record.RequestDate)),
+      ),
+    );
 
     const search = this.searchText.trim().toLowerCase();
     if (search) {
       list = list.filter((item) =>
-        [
-          item.DocumentNo,
-          item.EmployeeID,
-          item.EmployeeName,
-          item.Department,
-          item.RequestDate,
-          item.Status,
-          this.getRequestType(item),
-          this.getRequestedAmount(item),
-        ].join(' ').toLowerCase().includes(search),
+        item.groupedRecords.some((record) =>
+          [
+            record.DocumentNo,
+            record.EmployeeID,
+            record.EmployeeName,
+            record.Department,
+            record.RequestDate,
+            record.Status,
+            this.getRequestType(record),
+            this.getRequestedAmount(record),
+          ].join(' ').toLowerCase().includes(search),
+        ),
       );
     }
 
@@ -351,6 +658,9 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
         ? valueA.localeCompare(valueB)
         : valueB.localeCompare(valueA);
     });
+    this.filteredListCacheSource = records;
+    this.filteredListCacheKey = cacheKey;
+    this.filteredListCache = list;
     return list;
   }
 
@@ -486,17 +796,29 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   getScheduleRemarks(record: LoanAdvanceRecord): string {
-    const formRemarks = this.formatDetail(
+    const records = this.selectedGroupRecords();
+    const formRemarks = records.length > 1
+      ? records.map((loan) => {
+          const purpose = this.formatDetail(
+            loan.LoanPurpose || loan.AdvancePurpose || loan.RepaymentSchedule?.remarks,
+          );
+          return `${this.formatDetail(loan.DocumentNo)}: ${purpose}`;
+        }).join('\n')
+      : this.formatDetail(
       record.LoanPurpose || record.AdvancePurpose || record.RepaymentSchedule?.remarks,
+    );
+    const addedLoanRemarks = records.slice(1).map((loan) =>
+      `Additional loan added on ${this.formatDetail(this.formatHistoryDate(loan.RequestDate))}: ${this.formatDetail(loan.DocumentNo)}`,
     );
     const row = this.selectedScheduleRow();
     if (!row) {
-      return formRemarks;
+      return [...addedLoanRemarks, formRemarks].filter(Boolean).join('\n');
     }
 
     return [
       `Originating Loan/Advance Form: ${this.getScheduleSourceDocumentNo(record, row)}`,
       `Month / Due Date: ${this.formatDetail(row.payroll_month)} / ${this.formatDetail(row.due_date)}`,
+      ...addedLoanRemarks,
       `Installment (PKR): ${this.formatAmount(row.installment_amount)}`,
       `Paid (PKR): ${this.formatAmount(row.paid_amount)}`,
       `Balance (PKR): ${this.formatAmount(row.balance)}`,
@@ -512,6 +834,8 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     if (row.source === 'full_settlement') return 'Full Settlement';
     if (row.source === 'specific_amount') return 'Override';
     if (row.source === 'skip_month') return 'Skipped';
+    if (row.source === 'new_loan') return 'New Loan';
+    if (row.source === 'combined') return 'Combined';
     return 'Scheduled';
   }
 
@@ -520,17 +844,32 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   viewRecord(record: LoanAdvanceRecord): void {
+    const groupedRecords = this.getGroupedRecords(record);
     this.selectedRecord.set(record);
+    this.selectedGroupRecords.set(groupedRecords);
     this.scheduleData.set(null);
     this.selectedScheduleRow.set(null);
     this.scheduleError.set('');
     this.scheduleLoading.set(true);
     this.showDetail.set(true);
 
-    this.loanService.fetchLoanSchedule(record.Id).subscribe({
-      next: (res) => {
-        this.scheduleData.set(res.data);
-        this.scheduleCache.set(record.Id, res.data);
+    const scheduleRequests = groupedRecords.map((loan) => {
+      const cachedSchedule = this.scheduleCache.get(loan.Id);
+      return cachedSchedule
+        ? of({ data: cachedSchedule })
+        : this.loanService.fetchLoanSchedule(loan.Id);
+    });
+
+    forkJoin(scheduleRequests).subscribe({
+      next: (responses) => {
+        responses.forEach((res, index) => {
+          this.scheduleCache.set(groupedRecords[index].Id, res.data);
+        });
+        this.scheduleCacheRevision += 1;
+        const schedule = groupedRecords.length > 1
+          ? this.buildMergedScheduleData(groupedRecords)
+          : responses[0].data;
+        this.scheduleData.set(schedule);
         this.scheduleLoading.set(false);
       },
       error: (error: unknown) => {
@@ -601,6 +940,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
         this.overrideSaving.set(false);
         this.scheduleData.set(res.data);
         this.scheduleCache.set(record.Id, res.data);
+        this.scheduleCacheRevision += 1;
         this.showOverrideModal.set(false);
         this.alertService.success('Updated', res.message || 'Repayment plan updated.');
         this.loanService.fetchLoanAdvances().subscribe();
@@ -619,6 +959,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     this.showDetail.set(false);
     this.showOverrideModal.set(false);
     this.selectedRecord.set(null);
+    this.selectedGroupRecords.set([]);
     this.scheduleData.set(null);
     this.scheduleError.set('');
   }
@@ -641,6 +982,15 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     this.currentPage = 1;
   }
 
+  onScheduleMonthChange(month: string): void {
+    this.scheduleMonth = month;
+    if (month && !this.scheduleFilterLoaded) {
+      this.loadScheduleFilterData();
+      return;
+    }
+    this.applyFilters();
+  }
+
   resetFilters(): void {
     this.documentFromDate = '2025-01-01';
     this.documentToDate = '2026-12-31';
@@ -661,6 +1011,10 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
 
   onPageSizeChange(): void {
     this.currentPage = 1;
+  }
+
+  trackByRecordId(_index: number, record: LoanAdvanceRecord): number {
+    return record.Id;
   }
 
   toggleSidebar(): void {
@@ -746,6 +1100,41 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     return new Date(text);
   }
 
+  private getDateTimestamp(value: string): number {
+    const text = (value ?? '').trim();
+    const isoDate = text.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/);
+    if (isoDate) {
+      return Date.UTC(Number(isoDate[1]), Number(isoDate[2]) - 1, Number(isoDate[3] || 1));
+    }
+
+    const dayFirstDate = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dayFirstDate) {
+      return Date.UTC(Number(dayFirstDate[3]), Number(dayFirstDate[2]) - 1, Number(dayFirstDate[1]));
+    }
+
+    const parsed = Date.parse(text);
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
+  }
+
+  private getScheduleRowTimestamp(row: LoanScheduleRow): number {
+    const dueDateTimestamp = this.getDateTimestamp(row.due_date);
+    return Number.isFinite(dueDateTimestamp)
+      ? dueDateTimestamp
+      : this.getDateTimestamp(row.payroll_month);
+  }
+
+  private formatHistoryDate(value: string): string {
+    const timestamp = this.getDateTimestamp(value);
+    return Number.isFinite(timestamp) ? this.formatTimestamp(timestamp) : value;
+  }
+
+  private formatTimestamp(timestamp: number): string {
+    const date = new Date(timestamp);
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    return `${day}-${month}-${date.getUTCFullYear()}`;
+  }
+
   private formatDateInput(date: Date): string {
     if (Number.isNaN(date.getTime())) {
       return '—';
@@ -761,9 +1150,6 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   formatAmount(value: number): string {
-    return new Intl.NumberFormat('en-PK', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value);
+    return PKR_FORMATTER.format(value);
   }
 }

@@ -60,6 +60,9 @@ export class AddLoanAdvanceComponent implements OnInit {
   protected readonly previousLoanBalance = computed(() =>
     this.previousLoans().reduce((total, loan) => total + loan.balance, 0),
   );
+  protected readonly totalLoanBalanceAfterRequest = computed(() =>
+    this.previousLoanBalance() + this.toNumber(this.loanAmount()),
+  );
 
   private editingId: string | null = null;
 
@@ -131,6 +134,11 @@ export class AddLoanAdvanceComponent implements OnInit {
 
   protected onInstallmentAmountInput(event: Event): void {
     this.installmentAmount.set(this.getInputValue(event));
+  }
+
+  protected onStartDateChange(value: string): void {
+    this.startDate.set(value);
+    this.loadPreviousLoans();
   }
 
   protected clearForm(): void {
@@ -221,7 +229,19 @@ export class AddLoanAdvanceComponent implements OnInit {
   }
 
   private loadPreviousLoans(): void {
-    this.previousLoans.set(this.loanAdvanceService.getPreviousLoans(this.employeeCode()));
+    this.previousLoans.set(
+      this.loanAdvanceService.getPreviousLoans(
+        this.employeeCode(),
+        this.startDate() || this.getTodayDate(),
+      ),
+    );
+  }
+
+  private getTodayDate(): string {
+    const today = new Date();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${today.getFullYear()}-${month}-${day}`;
   }
 
   private loadExistingRecord(id: string): void {
