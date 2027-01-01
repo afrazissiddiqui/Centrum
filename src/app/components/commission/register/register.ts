@@ -1228,6 +1228,7 @@ export class CommissionRegisterComponent implements OnInit {
 
   private downloadCsv(fileName: string): void {
     const headers = [
+      'Employee Code',
       'Employee',
       'Sales',
       'Executive',
@@ -1239,6 +1240,7 @@ export class CommissionRegisterComponent implements OnInit {
       'Status',
     ];
     const rows = this.filteredEmployees().map((record) => [
+      record.employeeCode,
       record.employee,
       record.sales,
       record.executive,

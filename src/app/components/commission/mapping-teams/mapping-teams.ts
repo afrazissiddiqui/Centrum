@@ -30,6 +30,10 @@ interface MappingRow {
   schemeCode?: string | null;
   totalSales?: number | null;
   affectedSales?: number | null;
+  baseEffectiveDelivery?: number | null;
+  periodDays?: number | null;
+  presentDays?: number | null;
+  perDayEffectiveDelivery?: number | null;
   wholesaleSales?: number | null;
   wholesaleCommission?: number | null;
   retailSales?: number | null;
@@ -62,6 +66,8 @@ interface CommissionSchemeOption {
   rateMode: 'Percentage' | 'Fixed amount';
   wholesaleRate?: number | null;
   retailRate?: number | null;
+  executive1Rate?: number | null;
+  executive2Rate?: number | null;
 }
 
 const COMMISSION_MAPPING_SAVE_URL = publicApiUrl('commission-mapping-save');
@@ -261,6 +267,8 @@ export class MappingTeamsComponent implements OnInit {
             rateMode: item['rate_mode'] === 'Fixed amount' ? 'Fixed amount' : 'Percentage',
             wholesaleRate: this.valueAsNumberOrNull(item['wholesale_rate']),
             retailRate: this.valueAsNumberOrNull(item['retail_rate']),
+            executive1Rate: this.valueAsNumberOrNull(item['executive_1_rate']),
+            executive2Rate: this.valueAsNumberOrNull(item['executive_2_rate']),
           });
         }
         const schemes = [...schemesByCode.values()].sort((left, right) => left.code.localeCompare(right.code));
@@ -773,7 +781,7 @@ export class MappingTeamsComponent implements OnInit {
         row.source,
         row.assignment || 'Unmapped',
         this.formatTotalSales(row.totalSales),
-        this.formatAssemblyEffectiveDelivery(row.totalSales, row.affectedSales),
+        this.formatAssemblyEffectiveDelivery(row.totalSales, row.affectedSales, row),
         row.effectiveFrom,
         row.effectiveTo ?? '',
         row.status,
@@ -1017,6 +1025,26 @@ export class MappingTeamsComponent implements OnInit {
               this.valueAsNumberOrNull(item['effectiveDelivery']) ??
               this.valueAsNumberOrNull(item['affected_sales'])
             : this.valueAsNumberOrNull(item['affected_sales']),
+        baseEffectiveDelivery:
+          tab === 'assembly'
+            ? this.valueAsNumberOrNull(item['base_effective_delivery'])
+            : tab === 'executive'
+              ? this.valueAsNumberOrNull(item['base_affected_sales'])
+              : null,
+        periodDays:
+          tab === 'assembly' || tab === 'executive'
+            ? this.valueAsNumberOrNull(item['period_days'])
+            : null,
+        presentDays:
+          tab === 'assembly' || tab === 'executive'
+            ? this.valueAsNumberOrNull(item['present_days'])
+            : null,
+        perDayEffectiveDelivery:
+          tab === 'assembly'
+            ? this.valueAsNumberOrNull(item['per_day_effective_delivery'])
+            : tab === 'executive'
+              ? this.valueAsNumberOrNull(item['per_day_affected_sales'])
+              : null,
         wholesaleSales: this.mapNumberFromKeys(item, ['wholesale_sales', 'wholesaleSales']),
         wholesaleCommission: this.mapNumberFromKeys(item, [
           'wholesale_commission',
@@ -1234,13 +1262,43 @@ export class MappingTeamsComponent implements OnInit {
   formatAssemblyEffectiveDelivery(
     totalDelivery: number | null | undefined,
     effectiveDelivery?: number | null,
+    row?: MappingRow,
   ): string {
+    if (
+      row?.presentDays !== null &&
+      row?.presentDays !== undefined &&
+      effectiveDelivery !== null &&
+      effectiveDelivery !== undefined
+    ) {
+      return this.formatTotalSales(effectiveDelivery);
+    }
+
     const scheme = this.selectedCommissionScheme();
     if (!scheme) {
       return this.formatTotalSales(effectiveDelivery);
     }
 
-    return this.formatTotalSales(this.calculateEffectiveDelivery(totalDelivery, scheme));
+    const calculated = this.calculateEffectiveDelivery(totalDelivery, scheme, row);
+    if (calculated === null && effectiveDelivery !== null && effectiveDelivery !== undefined) {
+      return this.formatTotalSales(effectiveDelivery);
+    }
+    return this.formatTotalSales(calculated);
+  }
+
+  assemblyEffectiveDeliveryTooltip(row: MappingRow): string {
+    if (
+      row.presentDays === null ||
+      row.presentDays === undefined ||
+      row.periodDays === null ||
+      row.periodDays === undefined
+    ) {
+      return '';
+    }
+    const baseText =
+      row.baseEffectiveDelivery !== null && row.baseEffectiveDelivery !== undefined
+        ? ` | Base: ${this.formatTotalSales(row.baseEffectiveDelivery)}`
+        : '';
+    return `${row.presentDays} / ${row.periodDays} present days${baseText}`;
   }
 
   formatCommission(value: number | string | null | undefined): string {
@@ -1277,18 +1335,46 @@ export class MappingTeamsComponent implements OnInit {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
   }
 
+  private isAssemblyExecutiveRow(row: MappingRow | undefined): boolean {
+    if (!row) {
+      return false;
+    }
+    const code = row.code.trim().toUpperCase();
+    const source = row.source.trim().toLowerCase();
+    return code === 'EXEC-1' || code === 'EXEC-2' || source === 'executive-1' || source === 'executive-2';
+  }
+
+  private assemblyRateForRow(
+    row: MappingRow | undefined,
+    scheme: CommissionSchemeOption,
+  ): number | null {
+    if (row) {
+      const code = row.code.trim().toUpperCase();
+      const source = row.source.trim().toLowerCase();
+      if (code === 'EXEC-1' || source === 'executive-1') {
+        return scheme.executive1Rate ?? null;
+      }
+      if (code === 'EXEC-2' || source === 'executive-2') {
+        return scheme.executive2Rate ?? null;
+      }
+    }
+    return scheme.rate;
+  }
+
   private calculateEffectiveDelivery(
     totalDelivery: number | null | undefined,
     scheme: CommissionSchemeOption,
+    row?: MappingRow,
   ): number | null {
-    if (totalDelivery === null || totalDelivery === undefined || scheme.rate === null) {
+    const activeRate = this.assemblyRateForRow(row, scheme);
+    if (totalDelivery === null || totalDelivery === undefined || activeRate === null) {
       return null;
     }
 
     const effectiveDelivery =
       scheme.rateMode === 'Fixed amount'
-        ? totalDelivery * scheme.rate
-        : (totalDelivery * scheme.rate) / 100;
+        ? totalDelivery * activeRate
+        : (totalDelivery * activeRate) / 100;
     return Number(effectiveDelivery.toFixed(2));
   }
 
@@ -1448,24 +1534,36 @@ export class MappingTeamsComponent implements OnInit {
       mapping['rate_mode'] = scheme?.rateMode ?? null;
       mapping['total_sales'] = row.totalSales ?? null;
       mapping['affected_sales'] =
-        scheme?.rateMode === 'Percentage' &&
-        scheme.rate !== null &&
-        row.totalSales !== null &&
-        row.totalSales !== undefined
-          ? Number(((row.totalSales * scheme.rate) / 100).toFixed(2))
-          : null;
+        tabType === 'executive' &&
+        row.presentDays !== null &&
+        row.presentDays !== undefined &&
+        row.affectedSales !== null &&
+        row.affectedSales !== undefined
+          ? row.affectedSales
+          : scheme?.rateMode === 'Percentage' &&
+            scheme.rate !== null &&
+            row.totalSales !== null &&
+            row.totalSales !== undefined
+              ? Number(((row.totalSales * scheme.rate) / 100).toFixed(2))
+              : null;
     }
     if (tabType === 'assembly') {
       const schemeCode = this.commissionSchemeCodes().assembly;
       const scheme = this.commissionSchemes().find((option) => option.code === schemeCode) ?? null;
       mapping['scheme_code'] = schemeCode || null;
       mapping['scheme_id'] = scheme?.id ? this.apiIdentifier(scheme.id) : null;
-      mapping['rate'] = scheme?.rate ?? null;
+      mapping['rate'] = scheme ? this.assemblyRateForRow(row, scheme) : null;
       mapping['rate_mode'] = scheme?.rateMode ?? null;
       mapping['total_delivery'] = row.totalSales ?? null;
-      mapping['effective_delivery'] = scheme
-        ? this.calculateEffectiveDelivery(row.totalSales, scheme)
-        : (row.affectedSales ?? null);
+      mapping['effective_delivery'] =
+        row.presentDays !== null &&
+        row.presentDays !== undefined &&
+        row.affectedSales !== null &&
+        row.affectedSales !== undefined
+          ? row.affectedSales
+          : scheme
+            ? this.calculateEffectiveDelivery(row.totalSales, scheme, row)
+            : (row.affectedSales ?? null);
     }
     if (tabType === 'executive') {
       mapping['assigned_executive'] = row.assignedExecutive ?? (row.assignment ? 'Yes' : 'No');

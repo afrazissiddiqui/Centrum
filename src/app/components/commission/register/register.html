@@ -165,8 +165,8 @@
             <ui5-icon name="search" aria-hidden="true"></ui5-icon>
             <input
               type="search"
-              placeholder="Search employee..."
-              aria-label="Search employee"
+              placeholder="Search employee or code..."
+              aria-label="Search employee or code"
               [ngModel]="searchText()"
               (ngModelChange)="setSearchText($event)"
             />
@@ -194,6 +194,7 @@
                   (click)="$event.stopPropagation()"
                 />
               </th>
+              <th>Employee Code</th>
               <th>Employee</th>
               <th class="numeric-cell">Sales</th>
               <th class="numeric-cell">Executive</th>
@@ -210,11 +211,11 @@
           <tbody>
             @if (isLoading()) {
               <tr>
-                <td colspan="12" class="empty-state">Loading commission register...</td>
+                <td colspan="13" class="empty-state">Loading commission register...</td>
               </tr>
             } @else if (loadError()) {
               <tr>
-                <td colspan="12" class="empty-state">The commission register is unavailable.</td>
+                <td colspan="13" class="empty-state">The commission register is unavailable.</td>
               </tr>
             } @else {
               @for (record of filteredEmployees(); track record.id) {
@@ -240,6 +241,7 @@
                       (click)="$event.stopPropagation()"
                     />
                   </td>
+                  <td class="employee-code">{{ record.employeeCode || '–' }}</td>
                   <td class="employee-name">{{ record.employee }}</td>
                   <td class="numeric-cell">{{ formatPkr(record.sales) }}</td>
                   <td class="numeric-cell">
@@ -337,7 +339,7 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="12" class="empty-state">
+                  <td colspan="13" class="empty-state">
                     No commission records match these filters.
                   </td>
                 </tr>
@@ -347,6 +349,7 @@
           <tfoot>
             <tr>
               <th>Total</th>
+              <th></th>
               <th></th>
               <th class="numeric-cell">{{ formatPkr(totals().sales) }}</th>
               <th class="numeric-cell">{{ formatPkr(totals().executive) }}</th>
@@ -372,7 +375,10 @@
       aria-labelledby="drilldown-title"
     >
       <div class="document-heading">
-        <h2 id="drilldown-title">Document Drill-down: {{ employee.employee }}</h2>
+        <h2 id="drilldown-title">
+          Document Drill-down:
+          {{ employee.employeeCode ? employee.employeeCode + ' · ' : '' }}{{ employee.employee }}
+        </h2>
         <span>SAP DocEntry + LineNum audit</span>
       </div>
       <div class="table-scroll">
@@ -538,6 +544,7 @@
             } @else {
               @for (record of filteredPayableRecords(); track $index) {
                 <tr>
+                  <td class="employee-code">{{ record.employeeCode || '–' }}</td>
                   <td class="employee-name">{{ record.employee }}</td>
                   <td>{{ record.employeeCode }}</td>
                   <td>{{ record.branch }}</td>

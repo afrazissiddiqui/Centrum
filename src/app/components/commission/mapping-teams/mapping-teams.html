@@ -290,8 +290,8 @@
                     </div>
                   </td>
                   <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
-                  <td class="numeric-cell">
-                    {{ formatAssemblyEffectiveDelivery(row.totalSales, row.affectedSales) }}
+                  <td class="numeric-cell" [title]="assemblyEffectiveDeliveryTooltip(row)">
+                    {{ formatAssemblyEffectiveDelivery(row.totalSales, row.affectedSales, row) }}
                   </td>
                   <td>{{ row.effectiveFrom }}</td>
                   <td>{{ row.effectiveTo ?? '' }}</td>
@@ -462,7 +462,7 @@
                   </td>
                 } @else if (selectedTab() === 'executive') {
                   <td class="numeric-cell">{{ formatTotalSales(row.totalSales) }}</td>
-                  <td class="numeric-cell">
+                  <td class="numeric-cell" [title]="assemblyEffectiveDeliveryTooltip(row)">
                     {{ formatAffectedSales(row.totalSales, row.affectedSales, row.schemeCode) }}
                   </td>
                 }
