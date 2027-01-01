@@ -15,6 +15,8 @@ function createScheme() {
     rateMode: 'Percentage' as const,
     wholesaleRate: 1.25,
     retailRate: 2.5,
+    executive1Rate: null,
+    executive2Rate: null,
     branch: 'All Branches',
     effectiveFrom: '2026-07-01',
     effectiveTo: '',
@@ -79,6 +81,8 @@ describe('SchemaSetupComponent', () => {
         rateMode: 'Percentage',
         wholesaleRate: 1.5,
         retailRate: 3,
+        executive1Rate: null,
+        executive2Rate: null,
         branch: 'DHA',
         effectiveFrom: '2026-11-01',
         effectiveTo: '2027-12-31',
@@ -143,13 +147,43 @@ describe('SchemaSetupComponent', () => {
     expect(fixture.nativeElement.querySelector('[name="retailRate"]')).not.toBeNull();
   });
 
+  it('shows Teams Rate when Assembly is selected', () => {
+    const fixture = TestBed.createComponent(SchemaSetupComponent);
+    const component = fixture.componentInstance;
+
+    fixture.detectChanges();
+    httpMock.expectOne(publicApiUrl('commission-scheme-list')).flush({ status: true, data: [] });
+    fixture.detectChanges();
+
+    const rateInput = fixture.nativeElement.querySelector('[name="rate"]') as HTMLInputElement;
+    const rateFieldLabel = rateInput.closest('.form-field')?.querySelector('span');
+    expect(rateFieldLabel?.textContent).toBe('Commission Rate');
+
+    component.draft.type = 'Assembly';
+    fixture.detectChanges();
+    expect(rateFieldLabel?.textContent).toBe('Teams Rate');
+    expect(fixture.nativeElement.querySelector('[name="wholesaleRate"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="retailRate"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="executive1Rate"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="executive2Rate"]')).not.toBeNull();
+
+    component.draft.type = 'Production';
+    fixture.detectChanges();
+    expect(rateFieldLabel?.textContent).toBe('Commission Rate');
+    expect(fixture.nativeElement.querySelector('[name="wholesaleRate"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="retailRate"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="executive1Rate"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="executive2Rate"]')).toBeNull();
+  });
+
   it('posts the scheme editor fields to the add API before updating the list', () => {
     const fixture = TestBed.createComponent(SchemaSetupComponent);
     const component = fixture.componentInstance;
     component.draft.code = 'SCH-SLS-DHA-01';
+    component.draft.type = 'Assembly';
     component.draft.rate = 2;
-    component.draft.wholesaleRate = 1.25;
-    component.draft.retailRate = 2.5;
+    component.draft.executive1Rate = 1.25;
+    component.draft.executive2Rate = 2.5;
     component.draft.branch = 'DHA';
     component.draft.effectiveFrom = '2026-07-01';
     component.saveScheme();
@@ -158,12 +192,14 @@ describe('SchemaSetupComponent', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
       code: 'SCH-SLS-DHA-01',
-      type: 'Employee Sales',
+      type: 'Assembly',
       basis: '% of Eligible Amount',
       rate: 2,
       rate_mode: 'Percentage',
-      wholesale_rate: 1.25,
-      retail_rate: 2.5,
+      wholesale_rate: null,
+      retail_rate: null,
+      executive_1_rate: 1.25,
+      executive_2_rate: 2.5,
       branch: 'DHA',
       employee_team: 'All Sales Employees',
       min_target: 0,
@@ -206,6 +242,8 @@ describe('SchemaSetupComponent', () => {
       rate_mode: 'Percentage',
       wholesale_rate: 1.75,
       retail_rate: 3.25,
+      executive_1_rate: null,
+      executive_2_rate: null,
       branch: 'DHA',
       employee_team: 'All Sales Employees',
       min_target: 100000,

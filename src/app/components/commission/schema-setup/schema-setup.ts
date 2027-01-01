@@ -16,6 +16,8 @@ interface CommissionScheme {
   rateMode: SchemeRateMode;
   wholesaleRate: number | null;
   retailRate: number | null;
+  executive1Rate: number | null;
+  executive2Rate: number | null;
   branch: string;
   effectiveFrom: string;
   effectiveTo: string;
@@ -33,6 +35,8 @@ interface SchemeDraft {
   rateMode: SchemeRateMode;
   wholesaleRate: number | null;
   retailRate: number | null;
+  executive1Rate: number | null;
+  executive2Rate: number | null;
   branch: string;
   effectiveFrom: string;
   effectiveTo: string;
@@ -54,6 +58,8 @@ const EMPTY_DRAFT: SchemeDraft = {
   rateMode: 'Percentage',
   wholesaleRate: null,
   retailRate: null,
+  executive1Rate: null,
+  executive2Rate: null,
   branch: 'All Branches',
   effectiveFrom: '',
   effectiveTo: '',
@@ -269,6 +275,8 @@ export class SchemaSetupComponent implements OnInit {
       rate_mode: this.draft.rateMode,
       wholesale_rate: this.draft.wholesaleRate,
       retail_rate: this.draft.retailRate,
+      executive_1_rate: this.draft.type === 'Assembly' ? this.draft.executive1Rate : null,
+      executive_2_rate: this.draft.type === 'Assembly' ? this.draft.executive2Rate : null,
       branch: this.draft.branch,
       employee_team: this.draft.employeeTeam,
       min_target: this.draft.minTarget ?? 0,
@@ -300,6 +308,8 @@ export class SchemaSetupComponent implements OnInit {
           rateMode: payload.rate_mode,
           wholesaleRate: payload.wholesale_rate,
           retailRate: payload.retail_rate,
+          executive1Rate: payload.executive_1_rate,
+          executive2Rate: payload.executive_2_rate,
           branch: payload.branch,
           effectiveFrom: payload.effective_from,
           effectiveTo: payload.effective_to ?? '',
@@ -420,6 +430,8 @@ export class SchemaSetupComponent implements OnInit {
       rateMode: scheme.rateMode,
       wholesaleRate: scheme.wholesaleRate,
       retailRate: scheme.retailRate,
+      executive1Rate: scheme.executive1Rate,
+      executive2Rate: scheme.executive2Rate,
       branch: scheme.branch,
       effectiveFrom: scheme.effectiveFrom,
       effectiveTo: scheme.effectiveTo,
@@ -448,6 +460,8 @@ export class SchemaSetupComponent implements OnInit {
       rateMode: item['rate_mode'] === 'Fixed amount' ? 'Fixed amount' : 'Percentage',
       wholesaleRate: this.valueAsNullableNumber(item['wholesale_rate']),
       retailRate: this.valueAsNullableNumber(item['retail_rate']),
+      executive1Rate: this.valueAsNullableNumber(item['executive_1_rate']),
+      executive2Rate: this.valueAsNullableNumber(item['executive_2_rate']),
       branch: this.valueAsString(item['branch']),
       effectiveFrom: this.valueAsString(item['effective_from']),
       effectiveTo: this.valueAsString(item['effective_to']),

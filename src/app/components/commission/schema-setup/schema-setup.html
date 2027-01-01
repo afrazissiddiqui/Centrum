@@ -184,7 +184,7 @@
           </select>
         </label>
         <label class="form-field">
-          <span>Commission Rate</span>
+          <span>{{ draft.type === 'Assembly' ? 'Teams Rate' : 'Commission Rate' }}</span>
           <div class="rate-input">
             <input name="rate" type="number" min="0" step="0.01" [(ngModel)]="draft.rate" required />
             <select name="rateMode" aria-label="Commission rate type" [(ngModel)]="draft.rateMode">
@@ -193,7 +193,7 @@
             </select>
           </div>
         </label>
-        <ng-container *ngIf="draft.type === 'Employee Sales'">
+        <ng-container *ngIf="draft.type === 'Employee Sales' || draft.type === 'Assembly'">
           <label class="form-field">
             <span>Wholesale rate</span>
             <input name="wholesaleRate" type="number" min="0" step="0.01" [(ngModel)]="draft.wholesaleRate" />
@@ -201,6 +201,16 @@
           <label class="form-field">
             <span>Retail rate</span>
             <input name="retailRate" type="number" min="0" step="0.01" [(ngModel)]="draft.retailRate" />
+          </label>
+        </ng-container>
+        <ng-container *ngIf="draft.type === 'Assembly'">
+          <label class="form-field">
+            <span>Executive-1 Rate</span>
+            <input name="executive1Rate" type="number" min="0" step="0.01" [(ngModel)]="draft.executive1Rate" />
+          </label>
+          <label class="form-field">
+            <span>Executive-2 Rate</span>
+            <input name="executive2Rate" type="number" min="0" step="0.01" [(ngModel)]="draft.executive2Rate" />
           </label>
         </ng-container>
         <label class="form-field">
