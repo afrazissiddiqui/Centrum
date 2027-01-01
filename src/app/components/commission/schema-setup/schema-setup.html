@@ -193,7 +193,7 @@
             </select>
           </div>
         </label>
-        <ng-container *ngIf="draft.type === 'Employee Sales' || draft.type === 'Assembly'">
+        <ng-container *ngIf="draft.type === 'Employee Sales'">
           <label class="form-field">
             <span>Wholesale rate</span>
             <input name="wholesaleRate" type="number" min="0" step="0.01" [(ngModel)]="draft.wholesaleRate" />

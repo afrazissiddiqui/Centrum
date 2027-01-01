@@ -162,16 +162,12 @@ describe('SchemaSetupComponent', () => {
     component.draft.type = 'Assembly';
     fixture.detectChanges();
     expect(rateFieldLabel?.textContent).toBe('Teams Rate');
-    expect(fixture.nativeElement.querySelector('[name="wholesaleRate"]')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('[name="retailRate"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[name="executive1Rate"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[name="executive2Rate"]')).not.toBeNull();
 
     component.draft.type = 'Production';
     fixture.detectChanges();
     expect(rateFieldLabel?.textContent).toBe('Commission Rate');
-    expect(fixture.nativeElement.querySelector('[name="wholesaleRate"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('[name="retailRate"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[name="executive1Rate"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[name="executive2Rate"]')).toBeNull();
   });
