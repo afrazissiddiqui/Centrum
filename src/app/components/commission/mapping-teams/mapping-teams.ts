@@ -358,7 +358,7 @@ export class MappingTeamsComponent implements OnInit {
             }));
           }
           if (activeTab === 'assembly') {
-            const assemblyRows = mapped.rowsByTab.assembly;
+            const assemblyRows = this.ensureAssemblyExecutiveRows(mapped.rowsByTab.assembly);
             if (!this.assemblyFromDate() && !this.assemblyToDate()) {
               this.assemblyFromDate.set(assemblyRows.find((row) => row.effectiveFromValue)?.effectiveFromValue ?? '');
               this.assemblyToDate.set(assemblyRows.find((row) => row.effectiveToValue)?.effectiveToValue ?? '');
@@ -389,7 +389,7 @@ export class MappingTeamsComponent implements OnInit {
               effectiveToValue: this.productionToDate() || undefined,
               effectiveTo: this.productionToDate() ? this.formatEffectiveDate(this.productionToDate()) : '',
             }));
-          } else if (activeTab !== 'sap' && activeTab !== 'executive') {
+          } else if (activeTab !== 'sap' && activeTab !== 'executive' && activeTab !== 'assembly') {
             nextRows[activeTab] = mapped.rowsByTab[activeTab];
           }
           this.rowsByTab.set(nextRows);
@@ -447,7 +447,9 @@ export class MappingTeamsComponent implements OnInit {
         this.assemblyEmployeesLoaded = true;
         this.rowsByTab.update((rowsByTab) => ({
           ...rowsByTab,
-          assembly: rowsByTab.assembly.map((row) => ({ ...row, assignmentOptions: employees })),
+          assembly: this.ensureAssemblyExecutiveRows(
+            rowsByTab.assembly.map((row) => ({ ...row, assignmentOptions: employees })),
+          ),
         }));
         this.isLoadingAssemblyEmployees.set(false);
       },
@@ -655,7 +657,13 @@ export class MappingTeamsComponent implements OnInit {
 
     const mappings = Object.entries(rowsToSave).flatMap(([tabType, rows]) =>
       rows
-        .filter((row) => tabType !== 'executive' || Boolean(row.assignment.trim()))
+        .filter(
+          (row) =>
+            (tabType !== 'executive' || Boolean(row.assignment.trim())) &&
+            (tabType !== 'assembly' ||
+              !row.id.startsWith('assembly-executive-') ||
+              Boolean(row.assignment.trim())),
+        )
         .map((row) => this.toApiMapping(row, tabType as MappingTabKey)),
     );
     this.clearValidationResult();
@@ -1372,6 +1380,47 @@ export class MappingTeamsComponent implements OnInit {
       effectiveTo: this.executiveToDate() ? this.formatEffectiveDate(this.executiveToDate()) : '',
       effectiveToValue: this.executiveToDate() || undefined,
       status: 'Unmapped',
+      sapSlpCode: null,
+      sapDocEntry: null,
+      splitPercentage: 100,
+      meta: null,
+    };
+  }
+
+  private ensureAssemblyExecutiveRows(rows: MappingRow[]): MappingRow[] {
+    const nextRows = [...rows];
+    for (const name of ['Executive-1', 'Executive-2']) {
+      const exists = nextRows.some(
+        (row) => row.source.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
+      );
+      if (!exists) {
+        nextRows.push(this.createAssemblyExecutiveRow(name));
+      }
+    }
+    return nextRows;
+  }
+
+  private createAssemblyExecutiveRow(name: string): MappingRow {
+    return {
+      id: `assembly-${name.toLocaleLowerCase()}`,
+      tabType: 'assembly',
+      code: '',
+      source: name,
+      assignment: '',
+      assignmentValue: '',
+      employeeId: null,
+      isPersisted: false,
+      assignmentOptions: this.assemblyEmployeesLoaded ? this.assemblyEmployees() : [],
+      branch: '',
+      context: '',
+      contextLabel: '',
+      effectiveFrom: this.formatEffectiveDate(this.assemblyFromDate()),
+      effectiveFromValue: this.assemblyFromDate(),
+      effectiveTo: this.assemblyToDate() ? this.formatEffectiveDate(this.assemblyToDate()) : '',
+      effectiveToValue: this.assemblyToDate() || undefined,
+      status: 'Unmapped',
+      totalSales: null,
+      affectedSales: null,
       sapSlpCode: null,
       sapDocEntry: null,
       splitPercentage: 100,

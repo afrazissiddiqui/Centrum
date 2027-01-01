@@ -1091,6 +1091,8 @@ describe('MappingTeamsComponent', () => {
     httpMock.expectOne(publicApiUrl('employee-profile-list')).flush({ status: true, data: [] });
 
     expect(component.activeTab().title).toBe('Assembly Teams');
-    expect(component.visibleRows().length).toBe(1);
+    expect(component.visibleRows().length).toBe(3);
+    expect(component.visibleRows().slice(-2).map((row) => row.source)).toEqual(['Executive-1', 'Executive-2']);
+    expect(component.visibleRows().slice(-2).every((row) => row.status === 'Unmapped')).toBe(true);
   });
 });
