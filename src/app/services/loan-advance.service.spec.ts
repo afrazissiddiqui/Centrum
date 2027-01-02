@@ -69,6 +69,83 @@ describe('LoanAdvanceService previous loans', () => {
     ]);
   });
 
+  it('maps the loan-advance-list salary advance response fields', () => {
+    service.fetchLoanAdvances().subscribe((records) => {
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        Id: 25,
+        RequestType: 'Salary Advance',
+        DocumentNo: 'LA-00025',
+        Department: 'No Selection',
+        EmployeeID: '77',
+        EmployeeName: 'SALMAN HASHMI',
+        RequestDate: '2026-12-29',
+        Status: 'pending',
+        ApprovalStatus: 'Submitted',
+        AdvanceAmountRequested: '105000',
+        TotalPaidAmount: '30000',
+        RemainingBalance: '75000',
+        RepaymentStatus: 'partial',
+        RepaymentStartDate: '2026-11-01',
+        RepaymentFrequency: 'Monthly',
+        DeductionAmount: '30000',
+      });
+      expect(records[0].RepaymentSchedule).toMatchObject({
+        loanAmount: '105000',
+        tenure: '4',
+        installmentAmount: '30000',
+        repaymentStartDate: '2026-11-01',
+        repaymentFrequency: 'Monthly',
+        deductionAmount: '30000',
+        schedule: [],
+      });
+    });
+
+    httpMock.expectOne(publicApiUrl('loan-advance-list')).flush([
+      {
+        id: 25,
+        document_no: 'LA-00025',
+        department: 'No Selection',
+        request_type: 'Salary Advance',
+        employee_id: '77',
+        designation: 'Accountant',
+        request_date: '2026-12-29',
+        employee_name: 'SALMAN HASHMI',
+        approval_status: 'Submitted',
+        location: '5',
+        existing_loan: 'No',
+        previous_loan_purpose: null,
+        loan_amount: 0,
+        loan_amount_deducted_till_now: 0,
+        loan_balance: 0,
+        new_loan_amount_requested: 105000,
+        new_loan_installment_amount: 30000,
+        new_loan_no_of_installments: '4',
+        new_loan_start_month: '2026-11-01',
+        loan_remarks: null,
+        advance_amount_to_be_deducted_this_month: 30000,
+        new_advance_amount_requested: 105000,
+        repaymentSchedule: {
+          tenure: '4',
+          remarks: null,
+          schedule: [],
+          loanAmount: '105000',
+          deductionAmount: '30000',
+          installmentAmount: '30000',
+          repaymentFrequency: 'Monthly',
+          repaymentStartDate: '2026-11-01',
+        },
+        repayment_start_date: '2026-11-01',
+        repayment_frequency: 'Monthly',
+        deduction_amount: 30000,
+        total_paid_amount: 30000,
+        remaining_balance: 75000,
+        repayment_status: 'partial',
+        status: 'pending',
+      },
+    ]);
+  });
+
   it('falls back to the stored loan amount when the requested amount is missing', () => {
     service.fetchLoanAdvances().subscribe();
     httpMock.expectOne(publicApiUrl('loan-advance-list')).flush([

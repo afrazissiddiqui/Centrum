@@ -97,6 +97,7 @@ export interface LoanAdvancePayload {
 
 export interface LoanAdvanceRecord {
   Id: number;
+  RequestType?: string;
   DocumentNo: string;
   EmployeeID: string;
   EmployeeName: string;
@@ -218,6 +219,7 @@ export interface LoanScheduleRow {
   document_no?: string;
   payroll_month: string;
   due_date: string;
+  opening_balance?: number;
   installment_amount: number;
   paid_amount: number;
   balance: number;
@@ -1512,6 +1514,7 @@ export class LoanAdvanceService {
 
     return {
       Id: Number.parseInt(id, 10) || 0,
+      RequestType: this.pickString([normalizedItem], ['request_type', 'requestType', 'RequestType']),
       DocumentNo: headerInfo.documentNo || '—',
       EmployeeID: headerInfo.employeeID || '—',
       EmployeeName: headerInfo.employeeName || '—',
