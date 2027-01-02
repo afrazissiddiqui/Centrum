@@ -170,6 +170,7 @@
                     <tr>
                       <th>#</th>
                       <th>Month / Due Date</th>
+                      <th>Loan/Advance</th>
                       <th class="history-schedule-amount">Installment (PKR)</th>
                       <th class="history-schedule-amount">Paid (PKR)</th>
                       <th class="history-schedule-amount">Balance (PKR)</th>
@@ -180,7 +181,7 @@
                   </thead>
                   <tbody>
                     <tr *ngIf="scheduleLoading()">
-                      <td colspan="8" style="text-align: center; padding: 18px;">Loading repayment schedule…</td>
+                      <td colspan="9" style="text-align: center; padding: 18px;">Loading repayment schedule…</td>
                     </tr>
                     <tr
                       *ngFor="let row of (!scheduleLoading() ? getScheduleRows() : [])"
@@ -195,6 +196,7 @@
                         <strong>{{ row.payroll_month }}</strong>
                         <div style="font-size: 11px; color: #64748b;">{{ row.due_date }}</div>
                       </td>
+                      <td class="history-schedule-amount">{{ getScheduleLoanAdvanceAmount(record, row) }}</td>
                       <td class="history-schedule-amount">{{ formatAmount(row.installment_amount) }}</td>
                       <td class="history-schedule-amount">{{ formatAmount(row.paid_amount) }}</td>
                       <td class="history-schedule-amount">{{ formatAmount(row.balance) }}</td>
@@ -229,7 +231,7 @@
                       </td>
                     </tr>
                     <tr *ngIf="!scheduleLoading() && getScheduleRows().length === 0">
-                      <td colspan="8" style="text-align: center; padding: 18px;">No payment schedule available.</td>
+                      <td colspan="9" style="text-align: center; padding: 18px;">No payment schedule available.</td>
                     </tr>
                   </tbody>
                 </table>

@@ -180,7 +180,7 @@ const PKR_FORMATTER = new Intl.NumberFormat('en-PK', {
     }
     :host .history-section-card { overflow: hidden; }
     :host .history-schedule-wrap { overflow-x: auto; }
-    :host .history-schedule { width: 100%; min-width: 920px; border-collapse: collapse; }
+    :host .history-schedule { width: 100%; min-width: 980px; border-collapse: collapse; }
     :host .history-schedule th, :host .history-schedule td { border: 1px solid #dfe5ea; padding: 8px 10px; text-align: left; }
     :host .history-schedule th { background: #f4f7fb; font-weight: 700; white-space: nowrap; }
     :host .history-schedule th:nth-child(2), :host .history-schedule td:nth-child(2) { min-width: 135px; }
@@ -348,8 +348,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
 
     for (const record of sortedRecords) {
       const employeeCode = String(record.EmployeeID ?? '').trim().toLowerCase();
-      const isLoan = this.getRequestType(record) === 'Loan';
-      const candidates = isLoan && employeeCode ? employeeGroups.get(employeeCode) ?? [] : [];
+      const candidates = employeeCode ? employeeGroups.get(employeeCode) ?? [] : [];
       let matchingGroup: LoanAdvanceHistoryEntry | undefined;
       for (let index = candidates.length - 1; index >= 0; index -= 1) {
         const group = candidates[index];
@@ -367,7 +366,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
       } else {
         const group = this.createHistoryEntry([record]);
         groups.push(group);
-        if (isLoan && employeeCode) {
+        if (employeeCode) {
           const employeeRecords = employeeGroups.get(employeeCode) ?? [];
           employeeRecords.push(group);
           employeeGroups.set(employeeCode, employeeRecords);
@@ -410,6 +409,14 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
           loanAmountRequested: String(requestedAmount),
         },
       },
+      AdvanceAmountRequested: String(requestedAmount),
+      AdvanceDetail: {
+        ...first.AdvanceDetail,
+        newAdvanceRequest: {
+          ...first.AdvanceDetail.newAdvanceRequest,
+          advanceAmountRequested: String(requestedAmount),
+        },
+      },
       TotalPaidAmount: String(paidAmount),
       RemainingBalance: String(remainingBalance),
       RepaymentStatus: remainingBalance <= 0 ? 'settled' : paidAmount > 0 ? 'partial' : 'unpaid',
@@ -448,89 +455,138 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   private buildMergedScheduleData(records: LoanAdvanceRecord[]): LoanScheduleData {
-    const schedules = records.map((record) => ({
-      record,
-      data: this.scheduleCache.get(record.Id),
-      rows: (this.scheduleCache.get(record.Id)?.schedule ?? [])
-        .map((row) => ({
-          row,
-          timestamp: this.getScheduleRowTimestamp(row),
-        }))
-        .filter((entry) => Number.isFinite(entry.timestamp)),
-    }));
-    const events = new Map<number, {
-      additions: LoanAdvanceRecord[];
-      payments: Array<{ record: LoanAdvanceRecord; row: LoanScheduleRow }>;
-    }>();
-    const getEvent = (timestamp: number) => {
-      let event = events.get(timestamp);
-      if (!event) {
-        event = { additions: [], payments: [] };
-        events.set(timestamp, event);
+    const getMonthKey = (value: string): string => {
+      const timestamp = this.getDateTimestamp(value);
+      if (!Number.isFinite(timestamp)) {
+        return '';
       }
-      return event;
+      const date = new Date(timestamp);
+      return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
     };
-
-    records.slice(1).forEach((record) => {
-      const timestamp = this.getDateTimestamp(record.RequestDate);
-      if (Number.isFinite(timestamp)) {
-        getEvent(timestamp).additions.push(record);
+    const schedules = records.map((record) => {
+      const data = this.scheduleCache.get(record.Id);
+      const rowsByMonth = new Map<string, LoanScheduleRow[]>();
+      for (const row of data?.schedule ?? []) {
+        const month = getMonthKey(row.payroll_month) || getMonthKey(row.due_date);
+        if (!month) {
+          continue;
+        }
+        const rows = rowsByMonth.get(month) ?? [];
+        rows.push(row);
+        rowsByMonth.set(month, rows);
+      }
+      const requestMonth = getMonthKey(record.RequestDate);
+      const firstScheduleMonth = [...rowsByMonth.keys()].sort()[0] ?? '';
+      const startMonth = firstScheduleMonth && requestMonth
+        ? (firstScheduleMonth < requestMonth ? firstScheduleMonth : requestMonth)
+        : firstScheduleMonth || requestMonth;
+      return { record, data, rowsByMonth, startMonth };
+    });
+    const additionsByMonth = new Map<string, LoanAdvanceRecord[]>();
+    schedules.slice(1).forEach(({ record }) => {
+      const month = getMonthKey(record.RequestDate);
+      if (month) {
+        const additions = additionsByMonth.get(month) ?? [];
+        additions.push(record);
+        additionsByMonth.set(month, additions);
       }
     });
-    schedules.forEach(({ record, rows }) => {
-      rows.forEach(({ row, timestamp }) => getEvent(timestamp).payments.push({ record, row }));
-    });
+    const months = new Set(additionsByMonth.keys());
+    schedules.forEach(({ rowsByMonth }) => rowsByMonth.forEach((_rows, month) => months.add(month)));
+    const sortedMonths = [...months].sort();
+    const closingBalances = new Map<number, number>();
 
-    const schedule = [...events.entries()]
-      .sort(([left], [right]) => left - right)
-      .map(([timestamp, event], index): LoanScheduleRow => {
-        const activeLoans = schedules.filter(({ record }) => {
-          const loanDate = this.getDateTimestamp(record.RequestDate);
-          return !Number.isFinite(loanDate) || loanDate <= timestamp;
-        });
-        const balance = activeLoans.reduce((total, item) => {
-          const latestRow = item.rows
-            .filter((scheduled) => scheduled.timestamp <= timestamp)
-            .sort((left, right) => right.timestamp - left.timestamp)[0]?.row;
-          return total + Math.max(
-            latestRow?.balance ?? this.getAmount(this.getRequestedAmount(item.record)),
-            0,
-          );
-        }, 0);
-        const additions = event.additions.map((record) =>
-          `Additional loan added on ${this.formatTimestamp(timestamp)}: ${record.DocumentNo}`,
-        );
-        const sourceDocuments = [...new Set([
-          ...event.additions.map((record) => record.DocumentNo),
-          ...event.payments.map(({ record }) => record.DocumentNo),
-        ].filter(Boolean))];
-        const remarks = [...additions, ...event.payments
+    const schedule = sortedMonths.map((month, index): LoanScheduleRow => {
+      let openingBalance = 0;
+      let balance = 0;
+      const paymentEntries: Array<{ record: LoanAdvanceRecord; row: LoanScheduleRow }> = [];
+      for (const item of schedules) {
+        if (item.startMonth && item.startMonth > month) {
+          continue;
+        }
+        const startingBalance = closingBalances.get(item.record.Id) ??
+          this.getAmount(this.getRequestedAmount(item.record));
+        openingBalance += Math.max(startingBalance, 0);
+        const rows = item.rowsByMonth.get(month) ?? [];
+        rows.forEach((row) => paymentEntries.push({ record: item.record, row }));
+        const endingBalance = rows.length > 0
+          ? rows[rows.length - 1].balance
+          : startingBalance;
+        const nonNegativeBalance = Math.max(endingBalance, 0);
+        closingBalances.set(item.record.Id, nonNegativeBalance);
+        balance += nonNegativeBalance;
+      }
+
+      const additions = additionsByMonth.get(month) ?? [];
+      const sourceDocuments = [...new Set([
+        ...additions.map((record) => record.DocumentNo),
+        ...paymentEntries.map(({ record }) => record.DocumentNo),
+      ].filter(Boolean))];
+      const remarks = [
+        ...additions.map((record) =>
+          `Additional loan added on ${this.formatHistoryDate(record.RequestDate)}: ${record.DocumentNo}`,
+        ),
+        ...paymentEntries
           .map(({ row }) => row.remarks?.trim())
-          .filter((remark): remark is string => !!remark)];
-        const paymentRows = event.payments.map(({ row }) => row);
-        const eventDate = new Date(timestamp);
-        const payrollMonth = paymentRows.find((row) => row.payroll_month)?.payroll_month ||
-          `${eventDate.getUTCFullYear()}-${String(eventDate.getUTCMonth() + 1).padStart(2, '0')}`;
-        const paidAmount = paymentRows.reduce((total, row) => total + row.paid_amount, 0);
+          .filter((remark): remark is string => !!remark),
+      ];
+      const paymentRows = paymentEntries.map(({ row }) => row);
+      const statuses = new Set(paymentRows.map((row) => row.status.toLowerCase()));
+      const status = paymentRows.length === 0
+        ? 'New loan added'
+        : statuses.size === 1 && statuses.has('paid')
+          ? 'Paid'
+          : statuses.size === 1 && statuses.has('skipped')
+            ? 'Skipped'
+            : statuses.has('pending')
+              ? 'Pending'
+              : paymentRows[0].status;
+      const sources = [...new Set(paymentRows.map((row) => row.source).filter(Boolean))];
+      const payrollProcessingIds = [...new Set(
+        paymentRows.map((row) => row.payroll_processing_id).filter(
+          (id): id is number => id !== null,
+        ),
+      )];
+      const overrideTypes = [...new Set(
+        paymentRows.map((row) => row.override_type).filter(
+          (type): type is NonNullable<LoanScheduleRow['override_type']> => type !== null,
+        ),
+      )];
+      const dueDate = paymentRows
+        .filter((row) => row.due_date)
+        .sort((left, right) =>
+          this.getDateTimestamp(left.due_date) - this.getDateTimestamp(right.due_date),
+        )[0]?.due_date;
+      const additionDate = additions[0]?.RequestDate;
+      const installmentAmount = paymentRows.reduce((total, row) => total + row.installment_amount, 0);
+      const paidAmount = paymentRows.reduce((total, row) => total + row.paid_amount, 0);
 
-        return {
-          sr: index + 1,
-          source_document_no: sourceDocuments.join(', '),
-          document_no: sourceDocuments.join(', '),
-          payroll_month: payrollMonth,
-          due_date: paymentRows.find((row) => row.due_date)?.due_date || this.formatTimestamp(timestamp),
-          installment_amount: paymentRows.reduce((total, row) => total + row.installment_amount, 0),
-          paid_amount: paidAmount,
-          balance,
-          status: balance <= 0 ? 'Paid' : event.additions.length ? 'New loan added' : paidAmount > 0 ? 'Partial' : 'Pending',
-          source: event.additions.length ? 'new_loan' : 'combined',
-          payroll_processing_id: null,
-          override_type: null,
-          override_amount: null,
-          remarks: remarks.join('\n') || null,
-          editable: false,
-        };
-      });
+      return {
+        sr: index + 1,
+        source_document_no: sourceDocuments.join(', '),
+        document_no: sourceDocuments.join(', '),
+        payroll_month: month,
+        due_date: dueDate || (additionDate
+          ? this.formatHistoryDate(additionDate)
+          : this.formatTimestamp(this.getDateTimestamp(`${month}-01`))),
+        opening_balance: openingBalance,
+        installment_amount: installmentAmount,
+        paid_amount: paidAmount,
+        balance,
+        status,
+        source: paymentRows.length === 0
+          ? 'new_loan'
+          : sources.length === 1 ? sources[0] : 'combined',
+        payroll_processing_id: payrollProcessingIds.length === 1 ? payrollProcessingIds[0] : null,
+        override_type: overrideTypes.length === 1 ? overrideTypes[0] : null,
+        override_amount: paymentRows.reduce(
+          (total, row) => total + (row.override_amount ?? 0),
+          0,
+        ) || null,
+        remarks: remarks.join('\n') || null,
+        editable: false,
+      };
+    });
 
     const originalAmount = schedules.reduce(
       (total, item) => total + this.getAmount(this.getRequestedAmount(item.record)),
@@ -549,7 +605,9 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
       document_no: records.map((record) => record.DocumentNo).filter(Boolean).join(', '),
       employee_id: records[0].EmployeeID,
       employee_name: records[0].EmployeeName,
-      request_type: 'Loan',
+      request_type: new Set(records.map((record) => this.getRequestType(record))).size > 1
+        ? 'Loan/Advance'
+        : this.getRequestType(records[0]),
       status: records.some((record) => record.Status !== 'Approved') ? 'Pending' : 'Approved',
       sap_je_number: null,
       original_amount: originalAmount,
@@ -614,7 +672,11 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
       );
     }
     if (this.transactionTypeFilter !== 'All Types') {
-      list = list.filter((item) => this.getRequestType(item) === this.transactionTypeFilter);
+      list = list.filter((item) =>
+        this.getGroupedRecords(item).some(
+          (record) => this.getRequestType(record) === this.transactionTypeFilter,
+        ),
+      );
     }
     if (this.branchFilter) {
       list = list.filter((item) =>
@@ -699,6 +761,18 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   getRequestType(record: LoanAdvanceRecord): string {
+    if ('groupedRecords' in record) {
+      const requestTypes = [...new Set(
+        (record as LoanAdvanceHistoryEntry).groupedRecords.map((item) => this.getRequestType(item)),
+      )];
+      if (requestTypes.length > 1) return 'Loan/Advance';
+      if (requestTypes.length === 1) return requestTypes[0];
+    }
+
+    const requestType = (record.RequestType ?? '').trim().toLowerCase();
+    if (requestType.includes('advance')) return 'Advance';
+    if (requestType.includes('loan')) return 'Loan';
+
     const loanAmount = this.getAmount(
       record.LoanAmountRequested ||
       record.LoanDetail?.newLoanRequest?.loanAmountRequested ||
@@ -708,6 +782,14 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
   }
 
   getRequestedAmount(record: LoanAdvanceRecord): string {
+    if (this.getRequestType(record) === 'Advance') {
+      return this.formatAmount(this.getAmount(
+        record.AdvanceAmountRequested ||
+        record.AdvanceDetail?.newAdvanceRequest?.advanceAmountRequested ||
+        record.AdvanceDetail?.advanceAmount,
+      ));
+    }
+
     const loanAmount = this.getAmount(
       record.LoanAmountRequested ||
       record.LoanDetail?.newLoanRequest?.loanAmountRequested ||
@@ -728,12 +810,7 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
     if (raw !== '' && raw !== '—') {
       return this.formatAmount(this.getAmount(raw));
     }
-    const original = this.getAmount(
-      record.LoanAmountRequested ||
-      record.LoanDetail?.newLoanRequest?.loanAmountRequested ||
-      record.AdvanceAmountRequested ||
-      record.AdvanceDetail?.newAdvanceRequest?.advanceAmountRequested,
-    );
+    const original = this.getAmount(this.getRequestedAmount(record));
     const paid = this.getAmount(record.TotalPaidAmount);
     return this.formatAmount(Math.max(original - paid, 0));
   }
@@ -778,6 +855,18 @@ export class LoanAdvanceHistoryFormComponent implements OnInit {
 
   getScheduleRows(): LoanScheduleRow[] {
     return this.scheduleData()?.schedule ?? [];
+  }
+
+  getScheduleLoanAdvanceAmount(record: LoanAdvanceRecord, row: LoanScheduleRow): string {
+    if (row.opening_balance !== undefined) {
+      return this.formatAmount(row.opening_balance);
+    }
+    const rows = this.getScheduleRows();
+    const rowIndex = rows.indexOf(row);
+    if (rowIndex > 0) {
+      return this.formatAmount(rows[rowIndex - 1].balance);
+    }
+    return this.getModalOriginalAmount(record);
   }
 
   selectScheduleRow(row: LoanScheduleRow): void {

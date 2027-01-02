@@ -92,6 +92,20 @@ describe('LoanAdvanceHistoryFormComponent schedule row details', () => {
       'Originating Loan/Advance Form: LA-00013',
     );
   });
+
+  it('carries the previous month balance into the next month Loan/Advance amount', () => {
+    const firstRow = { sr: 1, balance: 75000 } as LoanScheduleRow;
+    const secondRow = { sr: 2, balance: 45000 } as LoanScheduleRow;
+    const component = Object.create(LoanAdvanceHistoryFormComponent.prototype) as LoanAdvanceHistoryFormComponent;
+    Object.assign(component, {
+      scheduleData: () => ({ original_amount: 105000, schedule: [firstRow, secondRow] }),
+    });
+
+    expect(component.getScheduleLoanAdvanceAmount({ LoanAmountRequested: '105000' } as LoanAdvanceRecord, firstRow))
+      .toBe('105,000.00');
+    expect(component.getScheduleLoanAdvanceAmount({ LoanAmountRequested: '105000' } as LoanAdvanceRecord, secondRow))
+      .toBe('75,000.00');
+  });
 });
 
 describe('LoanAdvanceHistoryFormComponent branch filter', () => {
@@ -138,6 +152,26 @@ describe('LoanAdvanceHistoryFormComponent branch filter', () => {
     expect(component.totalPaidAmount).toBe(1000);
     expect(component.totalRecivedAmount).toBe(100);
     expect(component.totalRemainingBalance).toBe(900);
+  });
+});
+
+describe('LoanAdvanceHistoryFormComponent loan-advance-list response', () => {
+  it('uses the explicit salary advance type and requested advance amount', () => {
+    const component = Object.create(LoanAdvanceHistoryFormComponent.prototype) as LoanAdvanceHistoryFormComponent;
+    const record = {
+      RequestType: 'Salary Advance',
+      LoanAmountRequested: '105000',
+      AdvanceAmountRequested: '105000',
+      TotalPaidAmount: '30000',
+      RemainingBalance: '75000',
+      RepaymentStatus: 'partial',
+    } as LoanAdvanceRecord;
+
+    expect(component.getRequestType(record)).toBe('Advance');
+    expect(component.getRequestedAmount(record)).toBe('105,000.00');
+    expect(component.getPaidAmount(record)).toBe('30,000.00');
+    expect(component.getBalance(record)).toBe('75,000.00');
+    expect(component.getRepaymentStatus(record)).toBe('Partial');
   });
 });
 
@@ -276,6 +310,111 @@ describe('LoanAdvanceHistoryFormComponent overlapping loan history', () => {
     expect(component.filteredList[0].LoanAmountRequested).toBe('130000');
     expect(component.filteredList[0].TotalPaidAmount).toBe('30000');
     expect(component.filteredList[0].RemainingBalance).toBe('70000');
+  });
+
+  it('merges a same-employee advance into the existing monthly schedule and carries balances forward', () => {
+    const earlier = makeLoan(25, 'LA-00025', '2026-11-01', 105000, 30000, 75000);
+    const later = makeLoan(65, 'LA-00065', '2026-12-01', 20000, 0, 0);
+    later.RequestType = 'Salary Advance';
+    later.LoanAmountRequested = '0';
+    later.AdvanceAmountRequested = '20000';
+    const payrollRow = (
+      sr: number,
+      payrollMonth: string,
+      dueDate: string,
+      installment: number,
+      paid: number,
+      balance: number,
+      status: string,
+      source: string,
+      payrollProcessingId: number | null,
+    ): LoanScheduleRow => ({
+      sr,
+      payroll_month: payrollMonth,
+      due_date: dueDate,
+      installment_amount: installment,
+      paid_amount: paid,
+      balance,
+      status,
+      source,
+      payroll_processing_id: payrollProcessingId,
+      override_type: null,
+      override_amount: null,
+      remarks: null,
+      editable: false,
+    });
+    const scheduleCache = new Map<number, LoanScheduleData>([
+      [25, {
+        original_amount: 105000,
+        total_paid_amount: 30000,
+        remaining_balance: 75000,
+        schedule: [
+          payrollRow(1, '2026-11', '2026-12-29', 30000, 30000, 75000, 'Paid', 'payroll', 30),
+          payrollRow(2, '2026-12', '2026-12-01', 30000, 0, 45000, 'Pending', 'scheduled', null),
+          payrollRow(3, '2027-01', '2027-01-01', 30000, 0, 15000, 'Pending', 'scheduled', null),
+          payrollRow(4, '2027-02', '2027-02-01', 15000, 0, 0, 'Pending', 'scheduled', null),
+        ],
+      } as LoanScheduleData],
+      [65, {
+        original_amount: 20000,
+        total_paid_amount: 0,
+        remaining_balance: 0,
+        schedule: [
+          payrollRow(1, '2026-12', '2026-12-01', 20000, 0, 0, 'Pending', 'scheduled', null),
+        ],
+      } as LoanScheduleData],
+    ]);
+    const component = createComponent([earlier, later], scheduleCache);
+    const groupedRecord = component.filteredList[0];
+    const groupedRecords = (groupedRecord as LoanAdvanceRecord & {
+      groupedRecords: LoanAdvanceRecord[];
+    }).groupedRecords;
+    const merged = (
+      component as unknown as {
+        buildMergedScheduleData: (records: LoanAdvanceRecord[]) => LoanScheduleData;
+      }
+    ).buildMergedScheduleData(groupedRecords);
+
+    expect(component.filteredList).toHaveLength(1);
+    expect(component.getRequestType(groupedRecord)).toBe('Loan/Advance');
+    expect(merged.schedule.map((row) => row.payroll_month)).toEqual([
+      '2026-11',
+      '2026-12',
+      '2027-01',
+      '2027-02',
+    ]);
+    expect(merged.schedule.map((row) => row.opening_balance)).toEqual([
+      105000,
+      95000,
+      45000,
+      15000,
+    ]);
+    expect(merged.schedule.map((row) => row.installment_amount)).toEqual([
+      30000,
+      50000,
+      30000,
+      15000,
+    ]);
+    expect(merged.schedule.map((row) => row.paid_amount)).toEqual([30000, 0, 0, 0]);
+    expect(merged.schedule.map((row) => row.balance)).toEqual([75000, 45000, 15000, 0]);
+    expect(merged.schedule[0].payroll_processing_id).toBe(30);
+  });
+
+  it('totals requested amounts when multiple advances for an employee are grouped', () => {
+    const firstAdvance = makeLoan(25, 'LA-00025', '2026-11-01', 20000, 0, 20000);
+    firstAdvance.RequestType = 'Salary Advance';
+    firstAdvance.LoanAmountRequested = '0';
+    firstAdvance.AdvanceAmountRequested = '20000';
+    const nextAdvance = makeLoan(65, 'LA-00065', '2026-12-01', 10000, 0, 10000);
+    nextAdvance.RequestType = 'Salary Advance';
+    nextAdvance.LoanAmountRequested = '0';
+    nextAdvance.AdvanceAmountRequested = '10000';
+    const component = createComponent([firstAdvance, nextAdvance], new Map());
+    const groupedRecord = component.filteredList[0];
+
+    expect(component.filteredList).toHaveLength(1);
+    expect(component.getRequestType(groupedRecord)).toBe('Advance');
+    expect(component.getRequestedAmount(groupedRecord)).toBe('30,000.00');
   });
 
   it('keeps loans separate when the earlier loan was settled before the later request', () => {
