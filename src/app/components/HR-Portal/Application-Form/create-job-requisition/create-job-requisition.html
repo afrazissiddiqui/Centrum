@@ -74,6 +74,9 @@
         <li class="cjr-section-nav-item" [class.cjr-section-nav-item--active]="activeSection() === 'remunation-section'"
           (click)="scrollToSection('remunation-section')">Remuneration</li>
         <li class="cjr-section-nav-item"
+        [class.cjr-section-nav-item--active]="activeSection() === 'allowances-section'"
+        (click)="scrollToSection('allowances-section')">Allowances</li>
+        <li class="cjr-section-nav-item"
           [class.cjr-section-nav-item--active]="activeSection() === 'leave-management-section'"
           (click)="scrollToSection('leave-management-section')">Leave Management</li>
         <li class="cjr-section-nav-item"
@@ -993,82 +996,64 @@
           </div>
 
           <div class="cjr-row">
-            <label>Provident Fund:</label>
-            <select [ngModel]="providentApplicable()" (ngModelChange)="providentApplicable.set($event)"
-              (blur)="touch('providentApplicable')">
-              <option value="">No Selection</option>
-              <option value="Yes">Yes</option>
-              <option value="No">No</option>
-            </select>
-          </div>
-
-          <div class="cjr-row">
-            <label>Social Security Applicable:</label>
-            <select [ngModel]="socialSecurityApplicable()" (ngModelChange)="socialSecurityApplicable.set($event)"
-              (blur)="touch('socialSecurityApplicable')">
-              <option value="">No Selection</option>
-              <option value="Yes">Yes</option>
-              <option value="No">No</option>
-            </select>
-          </div>
-
-          <div class="cjr-row">
-            <label>Fuel Limit (Liters:)</label>
-            <input type="text" inputmode="decimal" [ngModel]="fuelLimit()"
-              (ngModelChange)="onFuelLimitChange($event)" (keydown)="onDecimalKeyDown($event)"
-              placeholder="e.g. 50" (blur)="touch('fuelLimit')" />
-          </div>
-
-          <div class="cjr-row">
-            <label>Gratuity Balance:</label>
-            <input type="text" inputmode="decimal" [ngModel]="gratuityBalance()"
-              (ngModelChange)="onNumericOnlyChange($event, gratuityBalance)" (keydown)="onDecimalKeyDown($event)"
-              placeholder="e.g. 50000" (blur)="touch('gratuityBalance')" />
-          </div>
-
-          <div class="cjr-row">
-            <label>Medical Allowances:</label>
-            <input type="text" inputmode="decimal" [ngModel]="medicalAllowances()" readonly
-              [disabled]="!areAllowancesEnabled()"
-              placeholder="Auto-calculated: (Gross Salary / 110%) × 10%" tabindex="-1" />
-          </div>
-
-          <div class="cjr-row">
             <label>Child Benefit:</label>
             <input type="text" inputmode="decimal" [ngModel]="childBenefit()"
               (ngModelChange)="onNumericOnlyChange($event, childBenefit)" (keydown)="onDecimalKeyDown($event)"
               [disabled]="!areAllowancesEnabled()" (blur)="touch('childBenefit')" />
-          </div>
-
-          <div class="cjr-row">
-            <label>Mobile Allowances:</label>
-            <input type="text" inputmode="decimal" [ngModel]="mobileAllowances()"
-              (ngModelChange)="onNumericOnlyChange($event, mobileAllowances)" (keydown)="onDecimalKeyDown($event)"
-              [disabled]="!areAllowancesEnabled()" (blur)="touch('mobileAllowances')" />
-          </div>
-
-          <div class="cjr-row">
-            <label>Car Allowances:</label>
-            <input type="text" inputmode="decimal" [ngModel]="carAllowances()"
-              (ngModelChange)="onNumericOnlyChange($event, carAllowances)" (keydown)="onDecimalKeyDown($event)"
-              [disabled]="!areAllowancesEnabled()" (blur)="touch('carAllowances')" />
-          </div>
-
-          <div class="cjr-row">
-            <label>Other Allowances:</label>
-            <input type="text" inputmode="decimal" [ngModel]="otherAllowances()"
-              (ngModelChange)="onNumericOnlyChange($event, otherAllowances)" (keydown)="onDecimalKeyDown($event)"
-              [disabled]="!areAllowancesEnabled()" (blur)="touch('otherAllowances')" />
           </div>
         </div>
       </div>
       </section>
     </div>
 
-    <div class="cjr-personal cjr-leave-management cjr-form-section" id="leave-management-section">
+    <div class="cjr-personal cjr-allowances cjr-form-section" id="allowances-section">
       <section class="mad-form-panel mad-form-panel--components">
         <div class="mad-form-panel__heading">
           <span class="mad-form-panel__step" aria-hidden="true">05</span>
+          <div class="mad-form-panel__titles mad-form-panel__titles--wide">
+            <div class="mad-section-heading mad-section-heading--inline">
+              <div class="mad-section-heading__left">
+                <h2 class="cjr-section-title mad-form-panel__title mad-section-heading__title">Allowances</h2>
+              </div>
+              <span class="mad-section-heading__hint">Allowance budgets and applicability</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="cjr-allowances-table-wrap">
+          <table class="cjr-allowances-table">
+            <thead>
+              <tr>
+                <th>Allowances</th>
+                <th>Budget</th>
+                <th>Budget Against</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of allowanceRows(); track row.name; let rowIndex = $index) {
+                <tr>
+                  <td>{{ row.name }}</td>
+                  <td>{{ row.budget }}</td>
+                  <td class="cjr-allowances-checkbox-cell">
+                    <input
+                      type="checkbox"
+                      [checked]="row.enabled"
+                      [attr.aria-label]="'Apply budget against ' + row.name"
+                      (change)="setAllowanceEnabled(rowIndex, $any($event.target).checked)"
+                    />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="cjr-personal cjr-leave-management cjr-form-section" id="leave-management-section">
+      <section class="mad-form-panel mad-form-panel--components">
+        <div class="mad-form-panel__heading">
+          <span class="mad-form-panel__step" aria-hidden="true">06</span>
           <span class="mad-form-panel__icon mad-form-panel__icon--components" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="4" width="18" height="18" rx="2" />
