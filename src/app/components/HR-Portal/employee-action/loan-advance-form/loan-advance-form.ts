@@ -28,7 +28,7 @@ const LOAN_ADVANCE_MODULE = 'loan_advance_form';
 
 type LoanColumnKey = Exclude<
   keyof LoanAdvanceRecord,
-  'selected' | 'Id' | 'HeaderInfo' | 'LoanDetail' | 'AdvanceDetail' | 'RepaymentSchedule'
+  'selected' | 'Id' | 'RequestType' | 'HeaderInfo' | 'LoanDetail' | 'AdvanceDetail' | 'RepaymentSchedule'
 >;
 
 @Component({
