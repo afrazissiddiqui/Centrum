@@ -245,6 +245,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
   protected readonly extraRateDay = signal('0');
   protected readonly medicalAllowances = signal('');
   protected readonly childBenefit = signal('');
+  protected readonly salaryAdjustment = signal('');
   protected readonly fuelAllowances = signal('');
   protected readonly mobileAllowances = signal('');
   protected readonly carAllowances = signal('');
@@ -718,6 +719,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
       totalLeaves: '',
       medicalAllowances: this.areAllowancesEnabled() ? this.medicalAllowances() : '',
       childBenefit: this.areAllowancesEnabled() ? this.childBenefit() : '',
+      salaryAdjustment: this.salaryAdjustment(),
       fuelAllowances: this.fuelAllowances(),
       mobileAllowances: this.areAllowancesEnabled() ? this.mobileAllowances() : '',
       carAllowances: this.areAllowancesEnabled() ? this.carAllowances() : '',
@@ -2206,6 +2208,7 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
       '0',
     ));
     this.fuelAllowances.set(this.remunerationValue(remuneration.fuelAllowances));
+    this.salaryAdjustment.set(this.remunerationValue(remuneration.salaryAdjustment));
     if (this.areAllowancesEnabled()) {
       this.childBenefit.set(this.remunerationValue(remuneration.childBenefit));
       this.mobileAllowances.set(this.remunerationValue(remuneration.mobileAllowances));

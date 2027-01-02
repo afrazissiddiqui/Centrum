@@ -109,6 +109,7 @@ export interface ApplicationFormRemuneration {
   totalLeaves: string;
   medicalAllowances: string;
   childBenefit?: string;
+  salaryAdjustment?: string;
   fuelAllowances: string;
   mobileAllowances: string;
   carAllowances: string;
@@ -381,6 +382,7 @@ export interface EmployeeProfileRemunerationPayload {
   fuelLimit: string;
   medicalAllowances: string;
   childBenefit: string;
+  salaryAdjustment: string;
   fuelAllowances: string;
   mobileAllowances: string;
   carAllowances: string;
@@ -455,6 +457,7 @@ export interface EmployeeProfileAddPayload {
   socialSecurityApplicable: boolean;
   medicalAllowances: number | string;
   childBenefit: number | string;
+  salaryAdjustment?: number | string;
   fuelAllowances: number | string | null;
   mobileAllowances: number | string;
   carAllowances: number | string;
@@ -557,6 +560,7 @@ const REMUNERATION_FIELD_KEYS: ReadonlyArray<[camel: string, snake: string]> = [
   ['totalLeaves', 'total_leaves'],
   ['medicalAllowances', 'medical_allowances'],
   ['childBenefit', 'child_benefit'],
+  ['salaryAdjustment', 'salary_adjustment'],
   ['fuelAllowances', 'fuel_allowances'],
   ['mobileAllowances', 'mobile_allowances'],
   ['carAllowances', 'car_allowances'],
@@ -566,6 +570,7 @@ const REMUNERATION_FIELD_KEYS: ReadonlyArray<[camel: string, snake: string]> = [
 
 const REMUNERATION_EXTRA_KEYS: Readonly<Record<string, readonly string[]>> = {
   basicSalary: ['grossSalary', 'gross_salary', 'GrossSalary', 'salaryOffer', 'salary_offer'],
+  salaryAdjustment: ['SalaryAdjustment', 'salary_adjustment'],
   overTimeApplicable: [
     'overtimeApplicable',
     'overtime_applicable',
@@ -1168,6 +1173,7 @@ export class ApplicationFormService {
       leaveEligibilityCriteria: toNullableString(remuneration.leaveEligibilityCriteria),
       medicalAllowances: toApiNumber(remuneration.medicalAllowances),
       childBenefit: toApiNumber(remuneration.childBenefit || ''),
+      salaryAdjustment: toApiNumber(remuneration.salaryAdjustment || ''),
       fuelAllowances: toNullableApiNumber(remuneration.fuelAllowances),
       mobileAllowances: toApiNumber(remuneration.mobileAllowances),
       carAllowances: toApiNumber(remuneration.carAllowances),
@@ -1375,6 +1381,8 @@ export class ApplicationFormService {
       medicalAllowances: payload.medicalAllowances,
       childBenefit: payload.childBenefit,
       child_benifits: payload.childBenefit,
+      salaryAdjustment: payload.salaryAdjustment,
+      salary_adjustment: payload.salaryAdjustment,
       fuelAllowances: payload.fuelAllowances,
       mobileAllowances: payload.mobileAllowances,
       carAllowances: payload.carAllowances,
@@ -2529,6 +2537,7 @@ export class ApplicationFormService {
         totalLeaves: asNumberString(pickRem('totalLeaves', 'total_leaves')),
         medicalAllowances: asNumberString(pickRem('medicalAllowances', 'medical_allowances')),
         childBenefit: asNumberString(pickRem('childBenefit', 'child_benefit')),
+        salaryAdjustment: asNumberString(pickRem('salaryAdjustment', 'salary_adjustment')),
         fuelAllowances: asNumberString(pickRem('fuelAllowances', 'fuel_allowances')),
         mobileAllowances: asNumberString(pickRem('mobileAllowances', 'mobile_allowances')),
         carAllowances: asNumberString(pickRem('carAllowances', 'car_allowances')),

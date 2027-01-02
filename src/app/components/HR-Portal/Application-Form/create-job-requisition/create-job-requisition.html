@@ -1001,6 +1001,13 @@
               (ngModelChange)="onNumericOnlyChange($event, childBenefit)" (keydown)="onDecimalKeyDown($event)"
               [disabled]="!areAllowancesEnabled()" (blur)="touch('childBenefit')" />
           </div>
+
+          <div class="cjr-row">
+            <label>Salary adjustment:</label>
+            <input type="text" inputmode="decimal" [ngModel]="salaryAdjustment()"
+              (ngModelChange)="onNumericOnlyChange($event, salaryAdjustment)" (keydown)="onDecimalKeyDown($event)"
+              (blur)="touch('salaryAdjustment')" />
+          </div>
         </div>
       </div>
       </section>

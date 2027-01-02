@@ -115,6 +115,8 @@ export interface PayrollProcessRow {
   providentApplicable: boolean;
   basicSalary: number;
   grossSalary: number;
+  salaryAdjustment: number;
+  allowances: number;
   grossSalaryInCash: number;
   grossSalaryInBank: number;
   childBenefits: number;
@@ -293,7 +295,9 @@ export class AddPayrollProcessComponent implements OnInit {
   ];
 
   readonly payrollColumns: PayrollColumnDef[] = [
-    { key: 'grossSalary', label: 'Salary', groupId: 'salary', type: 'readonly', minWidth: 152 },
+    { key: 'grossSalary', label: 'Basic Salary', groupId: 'salary', type: 'readonly', minWidth: 152 },
+    { key: 'salaryAdjustment', label: 'Salary Adjustment', groupId: 'salary', type: 'currency', minWidth: 152 },
+    { key: 'allowances', label: 'Allowances', groupId: 'salary', type: 'readonly', minWidth: 152 },
     { key: 'grossSalary', label: 'Gross Salary', groupId: 'salary', type: 'readonly', minWidth: 152 },
     { key: 'ratePerDay', label: 'Rate/Day', groupId: 'salary', type: 'readonly', minWidth: 130 },
     { key: 'absent', label: 'Absent', groupId: 'salary', type: 'currency', minWidth: 110 },
@@ -302,9 +306,8 @@ export class AddPayrollProcessComponent implements OnInit {
     { key: 'extraWorkingDay', label: 'Extra working day', groupId: 'salary', type: 'currency', minWidth: 160 },
     { key: 'rateExtraDay', label: 'Rate (extra day)', groupId: 'salary', type: 'currency', minWidth: 150 },
     { key: 'paymentForEwd', label: 'Payment for EWD', groupId: 'salary', type: 'readonly', minWidth: 160 },
-    { key: 'loanAdvForm', label: 'Advance', groupId: 'salary', type: 'currency', minWidth: 145 },
-    { key: 'deductions', label: 'Deductions', groupId: 'salary', type: 'currency', minWidth: 152 },
-    { key: 'netPayableAfterTax', label: 'Balance', groupId: 'salary', type: 'readonly', minWidth: 152 },
+    { key: 'loanAdvForm', label: 'Loan deduction', groupId: 'salary', type: 'currency', minWidth: 145 },
+    { key: 'deductions', label: 'Advance deduction', groupId: 'salary', type: 'currency', minWidth: 152 },
     { key: 'childBenefits', label: 'Child Benefits', groupId: 'salary', type: 'currency', minWidth: 152 },
     { key: 'commission', label: 'Comission', groupId: 'salary', type: 'currency', minWidth: 152 },
     { key: 'netPayableManagement', label: 'Net Paid', groupId: 'salary', type: 'readonly', minWidth: 152 },
@@ -378,6 +381,8 @@ export class AddPayrollProcessComponent implements OnInit {
     const totals = {
       basicSalary: 0,
       grossSalary: 0,
+      salaryAdjustment: 0,
+      allowances: 0,
       grossSalaryInCash: 0,
       grossSalaryInBank: 0,
       childBenefits: 0,
@@ -421,6 +426,8 @@ export class AddPayrollProcessComponent implements OnInit {
       }
       totals.basicSalary += row.basicSalary;
       totals.grossSalary += row.grossSalary;
+      totals.salaryAdjustment += row.salaryAdjustment;
+      totals.allowances += row.allowances;
       totals.grossSalaryInCash += row.grossSalaryInCash;
       totals.grossSalaryInBank += row.grossSalaryInBank;
       totals.childBenefits += row.childBenefits;
@@ -573,6 +580,13 @@ export class AddPayrollProcessComponent implements OnInit {
       providentApplicable: detail.providentApplicable,
       basicSalary: detail.basicSalary,
       grossSalary: detail.grossSalary,
+      salaryAdjustment: detail.salaryAdjustment ?? 0,
+      allowances: detail.allowances ?? (
+        detail.allowancesApplicable
+          ? detail.medicalAllowance + detail.fuelAllowance + detail.mobileAllowance +
+            detail.carAllowance + detail.otherAllowances
+          : 0
+      ),
       grossSalaryInCash: detail.grossSalaryInCash,
       grossSalaryInBank: detail.grossSalaryInBank,
       childBenefits: detail.childBenefits,
@@ -937,6 +951,12 @@ export class AddPayrollProcessComponent implements OnInit {
     if (column.key === 'grossSalaryInBank') {
       return row.grossSalaryInBank;
     }
+    if (column.key === 'allowances') {
+      return row.allowances;
+    }
+    if (column.key === 'salaryAdjustment') {
+      return row.salaryAdjustment;
+    }
     if (column.key === 'overtimeHours') {
       return row.overtimeHours;
     }
@@ -1141,7 +1161,7 @@ export class AddPayrollProcessComponent implements OnInit {
     const fields = [
       ['Employee Name', row.personName],
       ['Designation', row.designation || '—'],
-      ['Salary', this.formatMoney(row.grossSalary)],
+      ['Basic Salary', this.formatMoney(row.grossSalary)],
       ['Gross Salary', this.formatMoney(row.grossSalary)],
       ['Payable Amount', this.formatMoney(this.grossPayableForRow(row))],
       ['Rate/Day', this.formatMoney(this.ratePerDayForRow(row))],
@@ -1150,8 +1170,8 @@ export class AddPayrollProcessComponent implements OnInit {
       ['Extra working day', row.extraWorkingDay],
       ['Rate (extra day)', this.formatMoney(row.rateExtraDay)],
       ['Payment for EWD', this.formatMoney(this.paymentForEwdForRow(row))],
-      ['Advance', this.formatMoney(row.loanAdvForm)],
-      ['Deductions', this.formatMoney(this.totalDeductionsForRow(row))],
+      ['Loan deduction', this.formatMoney(row.loanAdvForm)],
+      ['Advance deduction', this.formatMoney(this.totalDeductionsForRow(row))],
       ['Balance', this.formatMoney(this.netPayableAfterTaxForRow(row))],
       ['Child Benefits', this.formatMoney(row.childBenefits)],
       ['Comission', this.formatMoney(row.commission)],
@@ -1224,6 +1244,7 @@ export class AddPayrollProcessComponent implements OnInit {
     }
 
     const numericFields: Array<keyof PayrollProcessRow> = [
+      'salaryAdjustment',
       'mobileAllowance',
       'carAllowance',
       'otherAllowances',
@@ -1470,6 +1491,8 @@ export class AddPayrollProcessComponent implements OnInit {
         overTimeApplicable: row.overtimeApplicable ? 1 : 0,
         salary: row.grossSalary,
         grossSalary: row.grossSalary,
+        salaryAdjustment: row.salaryAdjustment,
+        allowances: row.allowances,
         ratePerDay: this.ratePerDayForRow(row),
         absentDays: row.absent,
         absentAmount: this.absentAmountForRow(row),
@@ -1825,6 +1848,8 @@ export class AddPayrollProcessComponent implements OnInit {
       providentApplicable: false,
       basicSalary: 0,
       grossSalary: 0,
+      salaryAdjustment: 0,
+      allowances: 0,
       grossSalaryInCash: 0,
       grossSalaryInBank: 0,
       childBenefits: 0,
@@ -1938,6 +1963,14 @@ export class AddPayrollProcessComponent implements OnInit {
       providentApplicable: this.isYesFlag(remuneration?.providentApplicable),
       basicSalary,
       grossSalary,
+      salaryAdjustment: this.parseAmount(remuneration?.salaryAdjustment ?? 0),
+      allowances: this.isYesFlag(remuneration?.allowancesApplicable)
+        ? medicalAllowance +
+          this.parseAmount(remuneration?.fuelAllowances ?? 0) +
+          this.parseAmount(remuneration?.mobileAllowances ?? 0) +
+          this.parseAmount(remuneration?.carAllowances ?? 0) +
+          this.parseAmount(remuneration?.otherAllowances ?? 0)
+        : 0,
       grossSalaryInCash: grossSalaryBreakdown.grossSalaryInCash,
       grossSalaryInBank: grossSalaryBreakdown.grossSalaryInBank,
       childBenefits: this.parseAmount(remuneration?.childBenefit ?? 0),
@@ -2011,6 +2044,9 @@ export class AddPayrollProcessComponent implements OnInit {
     const mobileAllowance = row.allowancesApplicable ? row.mobileAllowance : 0;
     const carAllowance = row.allowancesApplicable ? row.carAllowance : 0;
     const otherAllowances = row.allowancesApplicable ? row.otherAllowances : 0;
+    const allowances = row.allowancesApplicable
+      ? medicalAllowance + fuelAllowance + mobileAllowance + carAllowance + otherAllowances
+      : 0;
 
     const overtimeHours = row.overtimeApplicable ? row.overtimeHours : 0;
     const overtime = row.overtimeApplicable
@@ -2075,6 +2111,7 @@ export class AddPayrollProcessComponent implements OnInit {
       mobileAllowance,
       carAllowance,
       otherAllowances,
+      allowances,
       overtimeHours,
       overtime,
       providentFund,

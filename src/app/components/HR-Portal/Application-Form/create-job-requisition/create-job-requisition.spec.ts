@@ -107,6 +107,17 @@ describe('CreateJobRequisitionComponent validation', () => {
     expect(remuneration.childBenefit).toBe('2500');
   });
 
+  it('includes Salary adjustment in the remuneration payload', () => {
+    (component as unknown as { salaryAdjustment: { set: (value: string) => void } })
+      .salaryAdjustment.set('3500');
+
+    const remuneration = (component as unknown as {
+      buildRemunerationPayload: () => { salaryAdjustment: string };
+    }).buildRemunerationPayload();
+
+    expect(remuneration.salaryAdjustment).toBe('3500');
+  });
+
   it('includes Extra Rate Day in the remuneration payload', () => {
     (component as unknown as { extraRateDay: { set: (value: string) => void } }).extraRateDay.set('175.50');
 

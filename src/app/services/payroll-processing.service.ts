@@ -42,6 +42,8 @@ export interface PayrollProcessingDetailPayload {
   basicSalary: number;
   salary: number;
   grossSalary: number;
+  salaryAdjustment?: number;
+  allowances?: number;
   grossSalaryInCash: number;
   grossSalaryInBank: number;
   childBenefits: number;
@@ -113,6 +115,8 @@ export interface PayrollProcessingSubmitPayload {
     overTimeApplicable: 0 | 1;
     salary: number;
     grossSalary: number;
+    salaryAdjustment?: number;
+    allowances?: number;
     ratePerDay: number;
     absentDays: number;
     absentAmount: number;
@@ -362,6 +366,8 @@ export class PayrollProcessingService {
       basicSalary: this.pickAmount(item, ['basicSalary', 'basic_salary', 'BasicSalary']),
       salary: this.pickAmount(item, ['salary', 'Salary']),
       grossSalary: this.pickAmount(item, ['grossSalary', 'gross_salary', 'GrossSalary', 'salary', 'Salary']),
+        salaryAdjustment: this.pickAmount(item, ['salaryAdjustment', 'salary_adjustment', 'SalaryAdjustment']),
+        allowances: this.pickAmount(item, ['allowances', 'Allowances', 'totalAllowances', 'total_allowances']),
       grossSalaryInCash: this.pickAmount(item, ['grossSalaryInCash', 'gross_salary_in_cash', 'GrossSalaryInCash']),
       grossSalaryInBank: this.pickAmount(item, ['grossSalaryInBank', 'gross_salary_in_bank', 'GrossSalaryInBank']),
       childBenefits: this.pickAmount(item, ['childBenefits', 'child_benefits', 'ChildBenefits']),
