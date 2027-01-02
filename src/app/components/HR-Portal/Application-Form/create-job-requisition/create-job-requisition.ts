@@ -94,6 +94,12 @@ interface LeaveManagementRow {
   leavesAvailed: string;
 }
 
+interface AllowanceRow {
+  name: string;
+  budget: number;
+  enabled: boolean;
+}
+
 @Component({
   selector: 'app-create-job-requisition',
   standalone: true,
@@ -252,6 +258,18 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
   protected readonly socialSecurityApplicable = signal<'Yes' | 'No' | ''>('No');
   protected readonly fuelLimit = signal('');
   protected readonly gratuityBalance = signal('');
+  protected readonly allowanceRows = signal<AllowanceRow[]>([
+    { name: 'CRM', budget: 10000, enabled: false },
+    { name: 'FBR POS', budget: 10000, enabled: false },
+    { name: 'HR', budget: 10000, enabled: false },
+    { name: 'Recoveries', budget: 15000, enabled: false },
+    { name: 'Sales Manager', budget: 10000, enabled: false },
+    { name: 'Bank Managment', budget: 15000, enabled: false },
+    { name: 'F.A Manager', budget: 5000, enabled: false },
+    { name: 'Office Boy', budget: 5000, enabled: false },
+    { name: 'Rental Querries', budget: 5000, enabled: false },
+    { name: 'Packing', budget: 5000, enabled: false },
+  ]);
   protected readonly unannouncedLeaves = signal('0');
   protected readonly leaveManagementRows = signal<LeaveManagementRow[]>([
     { leaveType: '', leavesAllocated: '', leavesAvailed: '' },
@@ -353,6 +371,12 @@ export class CreateJobRequisitionComponent implements OnInit, OnDestroy {
 
   protected areAllowancesEnabled(): boolean {
     return this.allowancesApplicable() === 'Yes';
+  }
+
+  protected setAllowanceEnabled(index: number, enabled: boolean): void {
+    this.allowanceRows.update((rows) =>
+      rows.map((row, rowIndex) => rowIndex === index ? { ...row, enabled } : row),
+    );
   }
 
   protected onPaymentModeChange(value: string): void {
